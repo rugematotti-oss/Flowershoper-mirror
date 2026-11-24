@@ -1,0 +1,33 @@
+# Profils de faux villageois rejoués par le simulateur (à aligner avec CONTRACT.md, section User profiles)
+# Chaque session envoyée est marquée « simulated: true » et peut être filtrée dans le back-office.
+
+profiles:
+  # Tortimer : peu d'étapes, suit les suggestions, ignore facilement
+  - name: tortimer
+    villager_ids: [V-0001]
+    sessions_per_day: 1
+    actions_per_session: 4
+    follows_suggestions: 0.7
+    dismisses_suggestions: 0.2
+    uses_search: 0.1
+    redoes_usual_cart: 0.6
+
+  # Resetti : pressé, regarde ses suggestions et paie
+  - name: resetti
+    villager_ids: [V-0002]
+    sessions_per_day: 1
+    actions_per_session: 3
+    follows_suggestions: 0.8
+    dismisses_suggestions: 0.1
+    uses_search: 0.0
+    redoes_usual_cart: 0.8
+
+  # Le Villageois : navigue, cherche et compare
+  - name: explorer
+    villager_ids: [V-0003, V-0004, V-0005]
+    sessions_per_day: 2
+    actions_per_session: 12
+    follows_suggestions: 0.3
+    dismisses_suggestions: 0.3
+    uses_search: 0.7
+    redoes_usual_cart: 0.1
