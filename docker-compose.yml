@@ -1,0 +1,63 @@
+# Lance tout le projet en une commande : docker compose up --build
+# Les variables viennent du fichier .env (facultatif, valeurs par défaut sinon)
+
+services:
+  # Vraie API de recommandation
+  ai:
+    build: ./ai
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      AI_DATA_DIR: /data/raw
+      AI_MODELS_DIR: /app/models
+      AI_PORT: 8000
+    volumes:
+      - ./data/raw:/data/raw:ro
+      - ./ai/models:/app/models
+    ports:
+      - "${AI_PORT:-8000}:8000"
+
+  # Mock de l'API IA (réponses fixes)
+  ai-mock:
+    build: ./mocks/ai-api
+    environment:
+      AI_MOCK_PORT: 8001
+    ports:
+      - "${AI_MOCK_PORT:-8001}:8001"
+
+  # Serveur Web (Express + Socket.IO + SQLite)
+  server:
+    build: ./web/server
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SERVER_PORT: 3000
+      AI_API_URL: ${DOCKER_AI_API_URL:-http://ai-mock:8001}
+      SQLITE_PATH: /app/data/flowshopper.sqlite
+      DATA_DIR: /data/raw
+    volumes:
+      - ./data/raw:/data/raw:ro
+      - server-db:/app/data
+    ports:
+      - "${SERVER_PORT:-3000}:3000"
+    depends_on:
+      - ai-mock
+
+  # Site et back-office (Vite)
+  client:
+    build: ./web/client
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CLIENT_PORT: 5173
+      VITE_SERVER_URL: http://server:3000
+    ports:
+      - "${CLIENT_PORT:-5173}:5173"
+    depends_on:
+      - server
+
+volumes:
+  server-db:
