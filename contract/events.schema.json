@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flowshopper.local/contract/events.schema.json",
+  "title": "Lot d'événements envoyés par le site (CONTRACT.md v0.1, section 4)",
+  "type": "object",
+  "required": ["events"],
+  "additionalProperties": false,
+  "properties": {
+    "events": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": { "$ref": "#/$defs/event" }
+    }
+  },
+  "$defs": {
+    "villagerId": { "type": "string", "pattern": "^V-\\d{4,}$" },
+    "productId": { "type": "string", "pattern": "^FS-\\d{4}$" },
+    "feature": {
+      "type": "string",
+      "enum": ["popular", "usual", "buy-again", "similar", "for-you", "cold-start", "search-rerank"]
+    },
+    "suggestionPayload": {
+      "type": "object",
+      "required": ["feature", "product_id"],
+      "additionalProperties": false,
+      "properties": {
+        "feature": { "$ref": "#/$defs/feature" },
+        "product_id": { "$ref": "#/$defs/productId" },
+        "position": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "event": {
+      "type": "object",
+      "required": ["event_id", "name", "villager_id", "session_id", "occurred_at", "consent", "simulated", "payload"],
+      "additionalProperties": false,
+      "properties": {
+        "event_id": { "type": "string", "format": "uuid" },
+        "name": {
+          "type": "string",
+          "enum": [
+            "product_viewed",
+            "search_performed",
+            "cart_item_added",
+            "cart_item_removed",
+            "suggestion_shown",
+            "suggestion_clicked",
+            "suggestion_added_to_cart",
+            "suggestion_dismissed",
+            "feature_used"
+          ]
+        },
+        "villager_id": { "$ref": "#/$defs/villagerId" },
+        "session_id": { "type": "string", "minLength": 1 },
+        "occurred_at": { "type": "string", "format": "date-time" },
+        "consent": { "type": "string", "enum": ["personalization", "analytics"] },
+        "simulated": { "type": "boolean" },
+        "payload": { "type": "object" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "name": { "const": "product_viewed" } } },
+          "then": {
+            "properties": {
+              "consent": { "const": "personalization" },
+              "payload": {
+                "type": "object",
+                "required": ["product_id"],
+                "additionalProperties": false,
+                "properties": { "product_id": { "$ref": "#/$defs/productId" } }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "name": { "const": "search_performed" } } },
+          "then": {
+            "properties": {
+              "consent": { "const": "personalization" },
+              "payload": {
+                "type": "object",
+                "required": ["query", "result_count"],
+                "additionalProperties": false,
+                "properties": {
+                  "query": { "type": "string", "maxLength": 200 },
+                  "result_count": { "type": "integer", "minimum": 0 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "name": { "enum": ["cart_item_added", "cart_item_removed"] } } },
+          "then": {
+            "properties": {
+              "consent": { "const": "personalization" },
+              "payload": {
+                "type": "object",
+                "required": ["product_id", "quantity"],
+                "additionalProperties": false,
+                "properties": {
+                  "product_id": { "$ref": "#/$defs/productId" },
+                  "quantity": { "type": "integer", "minimum": 1 },
+                  "source": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": { "enum": ["suggestion_shown", "suggestion_clicked", "suggestion_added_to_cart", "suggestion_dismissed"] }
+            }
+          },
+          "then": {
+            "properties": {
+              "consent": { "const": "personalization" },
+              "payload": { "$ref": "#/$defs/suggestionPayload" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "name": { "const": "feature_used" } } },
+          "then": {
+            "properties": {
+              "consent": { "const": "analytics" },
+              "payload": {
+                "type": "object",
+                "required": ["feature_name"],
+                "additionalProperties": false,
+                "properties": { "feature_name": { "type": "string" } }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
