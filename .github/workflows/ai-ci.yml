@@ -1,0 +1,40 @@
+# CI IA : tests pytest du package (allergènes, cold start, API) et du mock
+name: ai-ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # Tests du package flowshopper_ai
+  ai:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ai/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: pytest --cov=flowshopper_ai --cov-report=term-missing
+
+  # Tests du mock : il doit rester conforme au contrat
+  ai-mock:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mocks/ai-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: mocks/ai-api/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: pytest
