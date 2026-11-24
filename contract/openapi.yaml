@@ -1,0 +1,293 @@
+# API de recommandation Flowshopper — version « machine » de CONTRACT.md, section 5
+openapi: 3.1.0
+info:
+  title: Flowshopper Recommendation API
+  version: "0.1"
+  description: >
+    API de l'équipe IA, appelée uniquement par le serveur Web.
+    Port 8000 pour la vraie API, 8001 pour le mock (mocks/ai-api).
+servers:
+  - url: http://localhost:8000
+    description: API IA
+  - url: http://localhost:8001
+    description: Mock de l'API IA
+
+paths:
+  /health:
+    get:
+      summary: Vérifie que le service répond
+      responses:
+        "200":
+          description: Service disponible
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service]
+                properties:
+                  status: { type: string, const: ok }
+                  service: { type: string }
+                  version: { type: string }
+
+  /recommendations/popular:
+    get:
+      summary: Populaires sur l'île (global ou par catégorie)
+      parameters:
+        - $ref: "#/components/parameters/VillagerIdOptional"
+        - name: category
+          in: query
+          schema: { type: string }
+        - $ref: "#/components/parameters/K"
+      responses:
+        "200": { $ref: "#/components/responses/Recommendations" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /recommendations/usual:
+    get:
+      summary: Vos habituels
+      parameters:
+        - $ref: "#/components/parameters/VillagerId"
+        - $ref: "#/components/parameters/K"
+      responses:
+        "200": { $ref: "#/components/responses/Recommendations" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /recommendations/buy-again:
+    get:
+      summary: N'oubliez pas… (peut renvoyer une liste vide si la confiance est trop faible)
+      parameters:
+        - $ref: "#/components/parameters/VillagerId"
+        - $ref: "#/components/parameters/K"
+      responses:
+        "200": { $ref: "#/components/responses/Recommendations" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /recommendations/similar:
+    get:
+      summary: Produits similaires ou « Remplacer par… »
+      parameters:
+        - name: product_id
+          in: query
+          required: true
+          schema: { $ref: "#/components/schemas/ProductId" }
+        - $ref: "#/components/parameters/VillagerIdOptional"
+        - name: reason
+          in: query
+          schema:
+            type: string
+            enum: [similar, out_of_stock, allergen]
+            default: similar
+        - $ref: "#/components/parameters/K"
+      responses:
+        "200": { $ref: "#/components/responses/Recommendations" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /recommendations/for-you:
+    get:
+      summary: Choisi pour vous (hybride)
+      parameters:
+        - $ref: "#/components/parameters/VillagerId"
+        - $ref: "#/components/parameters/K"
+      responses:
+        "200": { $ref: "#/components/responses/Recommendations" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /recommendations/cold-start:
+    get:
+      summary: Recommandations pour un nouveau villageois
+      parameters:
+        - $ref: "#/components/parameters/VillagerId"
+        - $ref: "#/components/parameters/K"
+      responses:
+        "200": { $ref: "#/components/responses/Recommendations" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /search/rerank:
+    post:
+      summary: Réordonne les résultats de recherche pour le villageois
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [villager_id, product_ids]
+              properties:
+                villager_id: { $ref: "#/components/schemas/VillagerId" }
+                product_ids:
+                  type: array
+                  items: { $ref: "#/components/schemas/ProductId" }
+      responses:
+        "200":
+          description: Mêmes produits, du plus au moins probable
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [villager_id, product_ids]
+                properties:
+                  villager_id: { $ref: "#/components/schemas/VillagerId" }
+                  product_ids:
+                    type: array
+                    items: { $ref: "#/components/schemas/ProductId" }
+                  model_version: { type: string }
+        default: { $ref: "#/components/responses/Error" }
+
+  /events:
+    post:
+      summary: Reçoit un lot d'événements du site (format contract/events.schema.json)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Voir contract/events.schema.json
+      responses:
+        "202":
+          description: Lot reçu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accepted: { type: integer }
+                  rejected: { type: integer }
+        default: { $ref: "#/components/responses/Error" }
+
+  /villagers/{villager_id}/preferences:
+    put:
+      summary: Met à jour les préférences déclarées du villageois
+      parameters:
+        - name: villager_id
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/VillagerId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Preferences" }
+      responses:
+        "200": { description: Préférences enregistrées }
+        default: { $ref: "#/components/responses/Error" }
+
+  /villagers/{villager_id}:
+    delete:
+      summary: Efface le villageois et ses événements (page « Mes données »)
+      parameters:
+        - name: villager_id
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/VillagerId" }
+      responses:
+        "200": { description: Villageois effacé }
+        default: { $ref: "#/components/responses/Error" }
+
+  /stock:
+    post:
+      summary: Signale un changement de stock (0 = rupture)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product_id, stock]
+              properties:
+                product_id: { $ref: "#/components/schemas/ProductId" }
+                stock: { type: integer, minimum: 0 }
+      responses:
+        "200": { description: Stock pris en compte }
+        default: { $ref: "#/components/responses/Error" }
+
+components:
+  parameters:
+    VillagerId:
+      name: villager_id
+      in: query
+      required: true
+      schema: { $ref: "#/components/schemas/VillagerId" }
+    VillagerIdOptional:
+      name: villager_id
+      in: query
+      required: false
+      schema: { $ref: "#/components/schemas/VillagerId" }
+    K:
+      name: k
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 20, default: 5 }
+
+  schemas:
+    VillagerId:
+      type: string
+      pattern: "^V-\\d{4,}$"
+      examples: [V-0042]
+    ProductId:
+      type: string
+      pattern: "^FS-\\d{4}$"
+      examples: [FS-0001]
+    Feature:
+      type: string
+      enum: [popular, usual, buy-again, similar, for-you, cold-start]
+    RecommendationItem:
+      type: object
+      required: [product_id, score, reason]
+      properties:
+        product_id: { $ref: "#/components/schemas/ProductId" }
+        score: { type: number }
+        reason:
+          type: string
+          description: Raison courte affichée telle quelle au villageois
+    RecommendationResponse:
+      type: object
+      required: [feature, items, model_version]
+      properties:
+        feature: { $ref: "#/components/schemas/Feature" }
+        villager_id:
+          oneOf:
+            - { $ref: "#/components/schemas/VillagerId" }
+            - { type: "null" }
+        items:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/RecommendationItem" }
+        model_version: { type: string }
+    Preferences:
+      type: object
+      properties:
+        diets:
+          type: array
+          items: { type: string, enum: [vegan, vegetarian, gluten_free] }
+        allergens:
+          type: array
+          items:
+            type: string
+            enum: [gluten, milk, eggs, nuts, peanuts, soy, fish, crustaceans, molluscs, sesame, celery, mustard, sulphites]
+        favorite_categories:
+          type: array
+          items: { type: string }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [INVALID_REQUEST, UNKNOWN_VILLAGER, UNKNOWN_PRODUCT, NOT_ENOUGH_HISTORY, MODEL_NOT_LOADED, NOT_IMPLEMENTED]
+            message: { type: string }
+
+  responses:
+    Recommendations:
+      description: Liste courte de produits, chacun avec sa raison
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/RecommendationResponse" }
+    Error:
+      description: Erreur explicite avec sa raison
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }

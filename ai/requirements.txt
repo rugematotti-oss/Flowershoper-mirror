@@ -1,0 +1,14 @@
+# Dépendances de la partie IA (versions épinglées)
+pandas==2.2.3
+numpy==2.1.3
+scikit-learn==1.5.2
+matplotlib==3.9.2
+jupyter==1.1.1
+fastapi==0.115.5
+uvicorn==0.32.1
+pydantic==2.10.3
+pytest==8.3.4
+pytest-cov==6.0.0
+httpx==0.27.2
+requests==2.32.3
+python-dotenv==1.0.1

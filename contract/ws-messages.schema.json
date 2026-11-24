@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flowshopper.local/contract/ws-messages.schema.json",
+  "title": "Messages Socket.IO envoyés par le serveur Web (CONTRACT.md v0.1, section 7)",
+  "description": "Chaque message a un nom d'événement Socket.IO (`event`) et un contenu (`data`).",
+  "type": "object",
+  "required": ["event", "data"],
+  "oneOf": [
+    {
+      "properties": {
+        "event": { "const": "server:hello" },
+        "data": {
+          "type": "object",
+          "required": ["connectedAt"],
+          "properties": { "connectedAt": { "type": "string", "format": "date-time" } }
+        }
+      }
+    },
+    {
+      "properties": {
+        "event": { "const": "stock:updated" },
+        "data": {
+          "type": "object",
+          "required": ["product_id", "stock", "out_of_stock"],
+          "properties": {
+            "product_id": { "type": "string", "pattern": "^FS-\\d{4}$" },
+            "stock": { "type": "integer", "minimum": 0 },
+            "out_of_stock": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "event": { "const": "suggestions:refresh" },
+        "data": {
+          "type": "object",
+          "required": ["villager_id", "features"],
+          "properties": {
+            "villager_id": { "type": "string", "pattern": "^V-\\d{4,}$" },
+            "features": {
+              "type": "array",
+              "items": { "enum": ["popular", "usual", "buy-again", "similar", "for-you", "cold-start"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "event": { "const": "backoffice:sales" },
+        "data": {
+          "type": "object",
+          "required": ["order_id", "total_bells", "at"],
+          "properties": {
+            "order_id": { "type": "string" },
+            "total_bells": { "type": "integer", "minimum": 0 },
+            "at": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "event": { "const": "backoffice:events" },
+        "data": {
+          "type": "object",
+          "required": ["accepted", "rejected", "failed", "at"],
+          "properties": {
+            "accepted": { "type": "integer", "minimum": 0 },
+            "rejected": { "type": "integer", "minimum": 0 },
+            "failed": { "type": "integer", "minimum": 0 },
+            "at": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    }
+  ]
+}

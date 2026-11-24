@@ -1,0 +1,36 @@
+name: Tâche
+description: Une tâche du planning (une branche et une pull request)
+title: "[Tâche] "
+labels: []
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Ce qu'il faut faire.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Partie
+      options: [ai, web, shared, docs]
+    validations:
+      required: true
+  - type: dropdown
+    id: owner
+    attributes:
+      label: Responsable
+      options: [P1, P2, P3, P4]
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: C'est fini quand
+      description: Critères de fin vérifiables.
+  - type: input
+    id: branch
+    attributes:
+      label: Branche
+      placeholder: feat/ai-baseline
