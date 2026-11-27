@@ -1,6 +1,8 @@
 # Entraîne toutes les fonctions et écrit les modèles dans ai/models/ (lancé avant l'API)
 
 from flowshopper_ai.config import DATA_DIR, MODELS_DIR
+from flowshopper_ai.data import load_orders
+from flowshopper_ai.recommenders import buy_again as ba
 
 
 # Étapes d'entraînement, une par fonction (à compléter par chaque responsable)
@@ -11,7 +13,12 @@ def train_popular_and_usual() -> None:
 
 def train_buy_again() -> None:
     """Classifieur « N'oubliez pas… » (P2)."""
-    raise NotImplementedError
+    orders = load_orders()
+    features = ba.build_features(orders)  # tout l'historique : le découpage train/test ne sert qu'à mesurer
+    model = ba.train_buy_again(features, ba.DEFAULT_MODEL_NAME)
+    path = MODELS_DIR / ba.MODEL_FILENAME
+    ba.save_buy_again_model(model, path)
+    print(f"- buy_again : {ba.DEFAULT_MODEL_NAME} entraîné sur {len(features)} lignes -> {path}")
 
 
 def train_similar() -> None:

@@ -1,6 +1,10 @@
 import pandas as pd
 import numpy as np
+import pytest
 from flowshopper_ai.recommenders.buy_again import recommend_buy_again
+from flowshopper_ai.recommenders.buy_again import (
+    load_buy_again_model, save_buy_again_model, train_buy_again,
+)
 
 from flowshopper_ai.recommenders.buy_again import FEATURE_COLUMNS, build_features
 
@@ -76,3 +80,20 @@ def test_recommend_stays_silent_when_not_confident():
 
 def test_recommend_unknown_villager_returns_empty_list():
     assert recommend_buy_again(FakeModel(), _candidates(), "V-9999") == []
+
+def test_save_and_load_roundtrip(tmp_path):
+    feats = build_features(_orders(6))
+    model = train_buy_again(feats, "logistic_regression")
+    path = tmp_path / "buy_again.joblib"
+    save_buy_again_model(model, path, "logistic_regression", 0.7)
+
+    bundle = load_buy_again_model(path)
+    assert bundle["threshold"] == 0.7
+    assert bundle["feature_columns"] == FEATURE_COLUMNS
+    X = feats[FEATURE_COLUMNS]
+    assert (bundle["model"].predict_proba(X) == model.predict_proba(X)).all()
+
+
+def test_missing_model_gives_explicit_error(tmp_path):
+    with pytest.raises(FileNotFoundError, match="train_all"):
+        load_buy_again_model(tmp_path / "absent.joblib")

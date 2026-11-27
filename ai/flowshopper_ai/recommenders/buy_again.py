@@ -2,7 +2,9 @@
 
 import numpy as np
 import pandas as pd
+import joblib
 
+from pathlib import Path
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
@@ -120,3 +122,29 @@ def recommend_buy_again(model, features, villager_id, k=5, threshold=DEFAULT_THR
     rows = rows.assign(score=scores)
     rows = rows[rows["score"] >= threshold].sort_values("score", ascending=False)
     return rows["product_id"].head(k).tolist()
+
+MODEL_FILENAME = "buy_again.joblib"
+DEFAULT_MODEL_NAME = "gradient_boosting"  # retenu après comparaison, voir docs/AI_APPROACHES.md
+
+
+def save_buy_again_model(model, path, model_name: str = DEFAULT_MODEL_NAME, threshold: float = DEFAULT_THRESHOLD) -> None:
+    """Sauvegarde le modèle avec ce qu'il faut pour l'utiliser correctement (seuil, colonnes)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(
+        {"model": model, "model_name": model_name, "threshold": threshold, "feature_columns": FEATURE_COLUMNS},
+        path,
+    )
+
+
+def load_buy_again_model(path) -> dict:
+    """Charge le modèle sauvegardé. Échoue avec un message explicite si le fichier manque ou est périmé."""
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(
+            f"Modèle « N'oubliez pas… » introuvable : {path}. Lance `python -m scripts.train_all` depuis ai/."
+        )
+    bundle = joblib.load(path)
+    if bundle["feature_columns"] != FEATURE_COLUMNS:
+        raise ValueError("Le modèle a été entraîné avec d'autres variables : relance `python -m scripts.train_all`.")
+    return bundle
