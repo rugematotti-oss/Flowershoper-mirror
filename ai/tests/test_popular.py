@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from flowshopper_ai.config import DATA_DIR
+from flowshopper_ai.recommenders import popular
 from flowshopper_ai.recommenders.popular import (
     DISTINCT_VILLAGERS,
     PURCHASES,
@@ -78,6 +79,13 @@ def test_by_category_and_aisle(orders, catalog):
 def test_safety_filter_is_applied(orders, catalog):
     scores = fit_popular(orders)
     assert recommend_popular(scores, k=2, catalog=catalog, declared_allergens=["gluten"]) == ["FS-000B", "FS-000C"]
+
+
+# Le filtre par paquets va chercher plus loin quand le haut du classement n'est pas sûr
+def test_safety_filter_looks_beyond_first_chunk(orders, catalog, monkeypatch):
+    monkeypatch.setattr(popular, "CHUNK_SIZE", 1)
+    scores = fit_popular(orders)
+    assert recommend_popular(scores, k=1, catalog=catalog, declared_allergens=["gluten", "milk"]) == ["FS-000C"]
 
 
 def test_catalog_is_required_to_filter(orders):

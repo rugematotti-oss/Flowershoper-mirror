@@ -10,6 +10,9 @@ PURCHASES = "purchases"                    # nombre de fois où le produit a ét
 DISTINCT_VILLAGERS = "distinct_villagers"  # nombre de villageois différents qui l'ont acheté
 VARIANTS = (PURCHASES, DISTINCT_VILLAGERS)
 
+# Nombre de produits vérifiés à la fois par le filtre de sécurité
+CHUNK_SIZE = 50
+
 
 # --- Calcul des scores ---
 
@@ -58,9 +61,17 @@ def recommend_popular(
         scores = _in_category(scores, catalog, category)
 
     ranked = scores.index.tolist()
-    if declared_allergens or declared_diets:
-        ranked = filter_safe(ranked, catalog, declared_allergens, declared_diets)
-    return ranked[:k]
+    if not (declared_allergens or declared_diets):
+        return ranked[:k]
+
+    # Filtre par paquets : on ne vérifie que le haut du classement, jusqu'à avoir k produits sûrs
+    safe = []
+    for start in range(0, len(ranked), CHUNK_SIZE):
+        chunk = ranked[start : start + CHUNK_SIZE]
+        safe += filter_safe(chunk, catalog, declared_allergens, declared_diets)
+        if len(safe) >= k:
+            break
+    return safe[:k]
 
 
 def recommend_popular_with_reasons(
