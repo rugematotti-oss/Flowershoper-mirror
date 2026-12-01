@@ -4,7 +4,7 @@ import pandas as pd
 
 # Seuils de bascule PROVISOIRES : à fixer avec la courbe qualité vs nombre de commandes
 MIN_ORDERS_BLEND = 1       # à partir de 1 commande : préférences + ce qu'il a acheté
-MIN_ORDERS_HISTORY = 3     # à partir de 3 commandes : « N'oubliez pas… » et « Picked for you »
+MIN_ORDERS_HISTORY = 2     # à partir de 2 commandes : « N'oubliez pas… » (voir reports/cold_start_curve.csv)
 
 # Les régimes (vegan, vegetarian...) n'ont de sens que pour l'alimentaire
 DIET_CATEGORIES = {"Food", "Beverages"}

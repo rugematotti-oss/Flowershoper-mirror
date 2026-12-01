@@ -65,4 +65,5 @@ def test_allergen_beats_favorite_category():
 def test_strategy_switches_with_history():
     assert choose_strategy(0) == "declared_preferences"
     assert choose_strategy(1) == "preferences_and_history"
+    assert choose_strategy(2) == "history"
     assert choose_strategy(10) == "history"
