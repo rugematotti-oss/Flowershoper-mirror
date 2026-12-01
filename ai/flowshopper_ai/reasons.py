@@ -71,6 +71,13 @@ def usual_reason(times_bought: int, last_orders: int) -> str:
     return _sentence(f"dans {times_bought} de vos {last_orders} dernières commandes")
 
 
+def bought_before_reason(times_bought: int) -> str:
+    """Ex. « Vous l'avez déjà acheté 3 fois », quand il n'est plus dans les dernières commandes."""
+    if times_bought <= 1:
+        return _sentence("vous l'avez déjà acheté")
+    return _sentence(f"vous l'avez déjà acheté {times_bought} fois")
+
+
 def popular_reason(category: str | None = None, n_villagers: int | None = None) -> str:
     """Ex. « Populaire sur l'île », « Populaire au rayon boulangerie » ou « Acheté par 312 villageois »."""
     if n_villagers:

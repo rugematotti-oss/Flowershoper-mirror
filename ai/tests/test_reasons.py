@@ -5,6 +5,7 @@ import pytest
 from flowshopper_ai.reasons import (
     MAX_LENGTH,
     aisle_name,
+    bought_before_reason,
     buy_again_reason,
     cold_start_reason,
     for_you_reason,
@@ -26,6 +27,12 @@ def test_usual_reason_counts_last_orders():
 def test_usual_reason_all_orders_and_single_order():
     assert usual_reason(5, 5) == "Dans toutes vos 5 dernières commandes"
     assert usual_reason(1, 1) == "Dans votre dernière commande"
+
+
+# Produit habituel qui n'apparaît plus dans les dernières commandes
+def test_bought_before_reason():
+    assert bought_before_reason(3) == "Vous l'avez déjà acheté 3 fois"
+    assert bought_before_reason(1) == "Vous l'avez déjà acheté"
 
 
 # --- Populaires ---
