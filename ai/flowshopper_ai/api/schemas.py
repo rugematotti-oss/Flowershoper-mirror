@@ -1,43 +1,69 @@
 from typing import Literal, Optional
+
 from pydantic import BaseModel, Field
 
 
+Feature = Literal[
+    "popular",
+    "usual",
+    "buy-again",
+    "similar",
+    "for-you",
+    "cold-start",
+]
+
+
 class Item(BaseModel):
-    product_id: str = Field(examples=["FS-0004"])
-    name: str
+    product_id: str = Field(pattern=r"^FS-\d{4}$")
     score: float
-    reason: str = Field(description="Short sentence shown to the villager")
+    reason: str
 
 
 class RecoResponse(BaseModel):
-    feature: Literal["popular", "usual", "buy_again", "similar", "for_you", "cold_start", "search_rerank"]
-    product_id: Optional[str] = None
+    feature: Feature
     villager_id: Optional[str] = None
-    items: list[Item]
-    count: int
+    items: list[Item] = Field(max_length=20)
+    model_version: str
 
 
 class ErrorBody(BaseModel):
-    code: Literal["not_ready", "product_not_found", "villager_not_found", "invalid_parameter",
-                  "model_unavailable", "not_enough_history"]
+    code: Literal[
+        "INVALID_REQUEST",
+        "UNKNOWN_VILLAGER",
+        "UNKNOWN_PRODUCT",
+        "NOT_ENOUGH_HISTORY",
+        "MODEL_NOT_LOADED",
+        "NOT_IMPLEMENTED",
+    ]
     message: str
-    feature: Optional[str] = None
 
 
 class ErrorResponse(BaseModel):
     error: ErrorBody
 
 
+# Retained temporarily for the existing reactions route.
+# We will replace this with the contract's event-batch model in a later step.
 class Reaction(BaseModel):
-    villager_id: str = Field(examples=["V-0042"])
+    villager_id: str
     product_id: str
     feature: str
-    action: Literal["shown", "clicked", "added_to_cart", "dismissed"]
+    action: Literal[
+        "shown",
+        "clicked",
+        "added_to_cart",
+        "dismissed",
+    ]
     simulated: bool = False
     timestamp: Optional[str] = None
 
 
 class RerankRequest(BaseModel):
-    villager_id: str
-    query: str
+    villager_id: str = Field(pattern=r"^V-\d{4,}$")
     product_ids: list[str]
+
+
+class RerankResponse(BaseModel):
+    villager_id: str
+    product_ids: list[str]
+    model_version: str
