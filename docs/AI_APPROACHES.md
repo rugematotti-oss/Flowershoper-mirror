@@ -4,7 +4,56 @@ Toutes les approches sont évaluées avec le même protocole (`ai/flowshopper_ai
 
 ## 1. Evaluation protocol
 
-À compléter. Attendu : le découpage temporel, les métriques (Precision@k, Recall@k, NDCG@k), la valeur de k et pourquoi.
+### Données
+
+Trois CSV fournis dans `data/raw/` : 896 produits, 1000 villageois, et l'historique de commandes (une ligne par produit commandé, avec `order_id`, `user_id`, `order_number`, `order_date`, `product_id`, `quantity`). Aucune donnée externe n'est utilisée.
+
+### Découpage temporel (`data.temporal_split`)
+
+Pour chaque villageois, **sa dernière commande est le test** et toutes les commandes précédentes sont le train. L'ordre est donné par `order_number`.
+
+| | Valeur |
+|---|---|
+| Villageois évalués | 989 sur 1000 (un villageois doit avoir au moins deux commandes pour avoir à la fois du train et du test) |
+| Lignes de train | 402 036 |
+| Lignes de test | 19 092 (environ 19 produits par commande test) |
+
+Pourquoi un découpage temporel : un découpage aléatoire laisserait le modèle apprendre sur une commande récente d'un villageois puis être testé sur une commande plus ancienne du même villageois. Il verrait le futur et les scores seraient trop beaux. Ici, pour chaque villageois, tout ce que voit un recommandeur est antérieur à la commande à prédire. Un test automatisé (`tests/test_data.py`) vérifie qu'aucune commande n'est à la fois dans le train et dans le test, et que, pour chaque villageois, le train précède le test.
+
+Règle d'usage : un recommandeur est construit **uniquement à partir de `train`**. `test` ne sert qu'à mesurer.
+
+### Métriques (`evaluation.py`)
+
+Un recommandeur propose une liste de `k` produits. On la compare aux produits de la commande test.
+
+| Métrique | Question posée | Précision sur son usage |
+|---|---|---|
+| Precision@k | Parmi ce que j'ai proposé, quelle part est bonne ? | Divisée par `k` et non par la longueur de la liste : proposer moins de `k` produits est pénalisé |
+| Recall@k | Parmi ce que le villageois a acheté, quelle part ai-je retrouvée ? | Plafonnée par la taille de la commande |
+| NDCG@k | Pareil, mais un bon produit en haut de liste compte plus | Normalisée entre 0 et 1 |
+| Couverture | Quelle part du catalogue apparaît au moins une fois ? | Utilisée surtout pour « Recommended for you » |
+
+La fonction `evaluate(recommend, train, test, k, catalog_size)` applique le même protocole à n'importe quel recommandeur (`recommend(user_id, k)` renvoie une liste d'identifiants produits) et renvoie les moyennes sur les villageois évalués.
+
+### Valeur de k
+
+**k = 5** : le sujet demande des listes courtes (« une poignée de produits »). Conséquence : comme une commande contient environ 19 produits, le Recall@5 est plafonné autour de 0,26 même pour une liste parfaite. Les valeurs de rappel sont donc faibles par construction ; ce qui compte est la comparaison entre approches.
+
+### Score de référence
+
+Un recommandeur volontairement naïf (les 5 produits les plus achetés de toute l'île, identiques pour tout le monde) donne :
+
+| precision@5 | recall@5 | ndcg@5 | couverture |
+|---|---|---|---|
+| 0,165 | 0,044 | 0,171 | 0,0056 (5 produits sur 896) |
+
+> Note : le protocole d'évaluation annoncé comme fourni par l'équipe pédagogique n'était pas dans l'archive à la date de rédaction. Le protocole ci-dessus est celui défini par l'équipe IA ; à comparer au protocole officiel s'il est transmis.
+
+### Limites
+
+- Le découpage est temporel **par villageois**, pas global : la commande test d'un villageois peut être plus ancienne que des commandes d'autres villageois utilisées pour calculer la popularité ou entraîner un modèle. Ce n'est pas une fuite d'information sur le villageois évalué, mais ce n'est pas non plus une coupure à une date unique.
+- Une seule commande de test par villageois : les scores ont une marge d'incertitude que nous n'avons mesurée que pour le cold start (plusieurs tirages).
+- Les métriques mesurent l'accord avec les achats passés, pas la satisfaction réelle des villageois.
 
 ## 2. Baseline: trending and usual products
 
@@ -12,7 +61,98 @@ Toutes les approches sont évaluées avec le même protocole (`ai/flowshopper_ai
 
 ## 3. Buy it again
 
-À compléter. Attendu : au moins deux classifieurs comparés à la baseline, gestion du déséquilibre et du seuil de confiance (P2).
+### Problème
+
+Pour un villageois et un produit **déjà acheté**, prédire si ce produit sera dans sa **prochaine commande** (classification binaire). Le modèle classe ensuite les produits par probabilité et propose les meilleurs, ou rien si aucun n'est assez sûr.
+
+Ce que disent les données (calculé sur train / test) :
+
+| Mesure | Valeur | Conséquence |
+|---|---|---|
+| Part des produits de la commande test déjà achetés auparavant | 88,2 % | La plupart des achats sont des rachats : le problème est bien posé |
+| Produits candidats par villageois (déjà achetés) | 65,8 en moyenne | Le modèle choisit 5 produits parmi environ 66 |
+| Part de candidats retrouvés dans la commande suivante | 28,7 % | Classes déséquilibrées : l'accuracy est inutilisable (répondre « non » partout donnerait environ 71 %) |
+
+### Construction du jeu d'entraînement (`build_features`)
+
+Pour chaque commande `t` d'un villageois (à partir de la 2e), les candidats sont les produits achetés **avant** `t`, et le label vaut 1 si le produit est dans `t`. Cela donne 1 173 172 lignes sur le train.
+
+**Pas de fuite de données** : les variables d'une commande cible n'utilisent que les commandes strictement antérieures. Un test automatisé (`tests/test_buy_again.py`) le vérifie : modifier une commande future ne change aucune variable des commandes précédentes.
+
+Variables (8) :
+
+| Variable | Sens |
+|---|---|
+| `n_purchases` | nombre de commandes précédentes contenant le produit |
+| `share_all` | part des commandes précédentes contenant le produit |
+| `share_last5` | idem sur les 5 dernières commandes |
+| `orders_since_last` | nombre de commandes depuis le dernier achat (0 = commande précédente) |
+| `mean_gap` | écart moyen, en commandes, entre deux achats : la régularité |
+| `due_ratio` | `orders_since_last / mean_gap` : au-dessus de 1, le produit est « en retard » |
+| `n_history_orders` | taille de l'historique du villageois |
+| `avg_basket` | taille moyenne de ses commandes précédentes |
+
+Aucune variable ne décrit la santé du villageois : seuls ses achats passés sont utilisés.
+
+### Approches comparées
+
+| Approche | Détail |
+|---|---|
+| Baseline « fréquence » | classe les produits déjà achetés par `share_all` |
+| Baseline « récente » | classe par `share_last5` |
+| Régression logistique | variables standardisées |
+| Random forest | 100 arbres, profondeur 12, 50 échantillons minimum par feuille, 30 % des lignes par arbre |
+| Gradient boosting | `HistGradientBoostingClassifier`, 200 itérations, taux d'apprentissage 0,1, profondeur 6 |
+
+Les baselines de cette comparaison sont **provisoires** : ce sont des classements par une seule variable, en attendant la baseline « usuels » du module `popular` / `usual` (fréquence + récence).
+
+Gestion du déséquilibre : pas d'accuracy ; les approches sont comparées avec les mêmes métriques de classement que le reste du projet. Aucun `class_weight` n'est utilisé, pour que les probabilités restent interprétables et que le seuil de confiance ait un sens.
+
+### Résultats (k = 5, même protocole, 989 villageois)
+
+| Approche | precision@5 | recall@5 | ndcg@5 | couverture | entraînement |
+|---|---|---|---|---|---|
+| Baseline fréquence | 0,7519 | 0,2168 | 0,7638 | 0,5993 | |
+| Baseline récente | 0,7715 | 0,2229 | 0,7779 | 0,5971 | |
+| Régression logistique | 0,7808 | 0,2255 | 0,7889 | 0,5859 | 1,5 s |
+| Random forest | **0,7956** | **0,2352** | **0,8027** | 0,6083 | 13,0 s |
+| Gradient boosting | 0,7915 | 0,2339 | 0,7981 | 0,6105 | 3,8 s |
+
+Les trois modèles battent les deux baselines, comme l'exige le sujet. Le gain est modeste : +2,4 points de precision@5 pour la forêt et +2,0 pour le gradient boosting par rapport à la meilleure baseline. La baseline est forte parce que 88 % des achats sont des rachats : un simple classement par habitude fait déjà l'essentiel.
+
+La couverture n'a pas de sens pour cette fonction (on ne recommande que des produits déjà achetés) ; elle est donnée à titre indicatif.
+
+### Seuil de confiance
+
+Le sujet demande de se taire plutôt que de proposer un produit douteux. Le seuil est choisi sur une **validation interne** (la dernière commande de `train` est cachée), puis confirmé sur le test : on ne choisit jamais le seuil sur le jeu de test.
+
+| Seuil | Produits proposés / villageois (validation) | Villageois avec au moins une suggestion (validation) | Précision des produits proposés (validation) | Précision (test) |
+|---|---|---|---|---|
+| 0,0 à 0,4 | 4,99 | 100 % | 0,795 | 0,789 |
+| 0,5 | 4,88 | 98,4 % | 0,804 | 0,802 |
+| 0,6 | 4,82 | 98,3 % | 0,806 | 0,805 |
+| **0,7** | **4,54** | **95,9 %** | **0,810** | **0,813** |
+| 0,8 | 2,95 | 80,7 % | 0,830 | 0,830 |
+
+La précision monte quand le seuil monte et les résultats de validation et de test sont à moins d'un point : la probabilité du modèle exprime une confiance cohérente. Au-dessus de 0,7, la perte est brutale : environ 19 % des villageois n'ont plus aucune suggestion pour seulement 2 points de précision de plus.
+
+**Seuil retenu : 0,7** (`DEFAULT_THRESHOLD`). Son effet sur la précision moyenne est faible, parce que le top 5 est déjà solide : il sert surtout de garde-fou pour les cas où le modèle est incertain.
+
+### Choix : gradient boosting
+
+| Critère | Random forest | Gradient boosting |
+|---|---|---|
+| precision@5 / ndcg@5 | 0,7956 / 0,8027 | 0,7915 / 0,7981 |
+| Entraînement | 13,0 s | 3,8 s (environ 3,4 fois plus rapide) |
+
+L'écart de qualité (0,004) est faible ; nous ne l'avons pas mesuré sur plusieurs tirages et ne concluons pas que la forêt est meilleure. Nous retenons le **gradient boosting** pour son entraînement plus rapide. Le modèle sauvegardé (`ai/models/buy_again.joblib`) pèse 718 Ko.
+
+### Limites
+
+- Baselines provisoires, à refaire avec celle du module `popular` / `usual`.
+- Un seul découpage train / test pour la comparaison des modèles ; pas de plusieurs tirages.
+- Hyperparamètres non optimisés (valeurs raisonnables par défaut).
+- Aucune sécurité allergènes dans cette fonction : le filtre commun (`safety.py`) doit être appliqué après le modèle, dans l'API.
 
 ## 4. Similar products
 
@@ -24,12 +164,90 @@ Toutes les approches sont évaluées avec le même protocole (`ai/flowshopper_ai
 
 ## 6. Cold start
 
-À compléter. Attendu : les approches comparées et la courbe qualité en fonction du nombre de commandes (P2).
+### Principe
+
+Un nouveau villageois n'a pas d'historique : « N'oubliez pas… » n'a rien à prédire. Le système bascule selon le nombre de commandes, et n'utilise **que ce que le villageois a déclaré** (régimes, allergènes, catégories favorites), jamais ce qu'on pourrait deviner de lui.
+
+| Commandes | Stratégie (`choose_strategy`) |
+|---|---|
+| 0 | `declared_preferences` : produits populaires filtrés par les préférences déclarées |
+| 1 | `preferences_and_history` : produits les plus fréquents de ses commandes, complétés par les préférences |
+| 2 ou plus | `history` : « N'oubliez pas… », complété par les habitudes puis les préférences |
+
+### Préférences déclarées (`recommend_cold_start`)
+
+Dans les données : 596 villageois sur 1000 ont des catégories favorites, 104 un régime, 137 un allergène déclaré. Pour les autres, le cold start repose sur la seule popularité.
+
+Règles, appliquées dans cet ordre :
+
+1. **Allergène déclaré : jamais recommandé**, quel que soit le score ni la catégorie favorite (testé).
+2. **Régimes déclarés** : le produit doit porter tous les labels demandés. Un produit `vegan` est aussi considéré comme `vegetarian`. Les régimes ne s'appliquent qu'à l'alimentaire (catégories `Food` et `Beverages`).
+3. **Classement** : les produits des catégories favorites d'abord, puis par popularité (nombre de villageois différents ayant acheté le produit).
+
+Un test vérifie que toute information non déclarée dans le dictionnaire de préférences est ignorée.
+
+### Protocole d'évaluation du cold start
+
+Les nouveaux villageois sont simulés avec `hide_history` : pour un échantillon de villageois, on ne garde que leurs `n` premières commandes. 200 villageois sont tirés au hasard parmi les villageois évalués, avec 5 tirages différents (graines 42 à 46). La popularité et le modèle « N'oubliez pas… » sont construits **sans ces villageois**. La cible est toujours la même (la dernière commande), seule la quantité d'historique change : les points de la courbe sont comparables.
+
+### Résultats : precision@5, moyenne de 5 tirages
+
+| n commandes | Popularité globale | Préférences déclarées | Habitudes + préférences | N'oubliez pas (sans seuil) | Pipeline seuil 0,3 | Pipeline seuil 0,5 | Pipeline seuil 0,7 |
+|---|---|---|---|---|---|---|---|
+| 0 | 0,143 | 0,163 | 0,163 | 0,163 | 0,163 | 0,163 | 0,163 |
+| 1 | 0,143 | 0,163 | **0,420** | 0,375 | 0,375 | 0,417 | 0,420 |
+| 2 | 0,143 | 0,163 | 0,463 | **0,504** | 0,504 | 0,468 | 0,462 |
+| 3 | 0,143 | 0,163 | 0,530 | 0,536 | 0,536 | 0,544 | 0,531 |
+| 5 | 0,143 | 0,163 | 0,569 | 0,574 | 0,574 | 0,576 | 0,579 |
+| 10 | 0,143 | 0,163 | 0,623 | 0,614 | 0,614 | 0,614 | 0,615 |
+
+Les approches « pipeline » prennent les produits au-dessus du seuil de confiance du modèle, puis complètent avec les habitudes, puis avec les préférences.
+
+L'écart-type de precision@5 entre les tirages est d'environ 0,009 à 0,022 selon les cas. Une différence n'est donc fiable que si elle dépasse nettement cet ordre de grandeur.
+
+### Lecture
+
+- **n = 0** : les préférences déclarées font un peu mieux que la popularité seule (0,163 contre 0,143). L'écart est du même ordre que l'écart-type : léger gain, à confirmer avec plus de tirages.
+- **n = 1** : les habitudes devancent le classifieur (0,420 contre 0,375), écart supérieur à l'écart-type. Avec une seule commande, le classifieur n'a pas encore de régularité à exploiter.
+- **n = 2** : le classifieur passe devant (0,504 contre 0,463). L'écart est proche de deux fois l'écart-type du classifieur (0,022) : c'est la conclusion la plus fragile de la courbe, à confirmer avec plus de tirages.
+- **n ≥ 3** : les approches sont à moins d'un point l'une de l'autre, ce qui est du même ordre que le bruit : nous ne concluons rien entre elles.
+- **Seuil de confiance** : à n = 2, les seuils 0,5 et 0,7 sont un peu moins bons que « sans seuil » (0,468 et 0,462 contre 0,504). Le modèle, entraîné surtout sur de longs historiques, semble sous-estimer sa confiance avec peu de commandes et se tait, alors que les habitudes sont moins bonnes. Cette mesure complète toujours la liste, donc elle ne récompense pas le silence : l'intérêt du seuil se voit dans l'interface, où « N'oubliez pas… » ne s'affiche que si le modèle est sûr.
+
+### Choix
+
+Seuils de bascule : **1 commande** (habitudes) et **2 commandes** (« N'oubliez pas… »), déduits de la courbe (`MIN_ORDERS_BLEND = 1`, `MIN_ORDERS_HISTORY = 2`). Le seuil de 2 commandes est le moins solide statistiquement (voir ci-dessus).
+
+### Limites
+
+- La popularité et le filtre allergènes utilisés ici sont des versions locales provisoires : à remplacer par le module `popular` et par `safety.py`, pour n'avoir qu'une seule règle de sécurité dans le projet.
+- Un champ `allergens` vide dans le catalogue est traité comme « aucun allergène ». Cette interprétation a été contrôlée en cherchant dans les noms de produits des aliments contenant normalement un allergène (aucun cas trouvé), mais elle ne repose pas sur une source officielle. Le sujet exige qu'un allergène inconnu ne soit jamais considéré comme sûr : la règle doit être confirmée et appliquée de la même façon dans `safety.py`.
+- « Recommended for you » n'est pas encore dans la stratégie `history` ; la courbe est à refaire une fois branché.
+- 200 villageois par tirage : les écarts d'environ un point ne sont pas fiables.
+- La cible est la dernière commande dans tous les cas ; prédire la commande `n + 1` serait une autre mesure, également défendable.
 
 ## 7. Summary and choices
 
-À compléter. Attendu : un tableau récapitulatif de toutes les fonctions et l'approche retenue pour chacune, avec sa justification.
+Lignes complétées pour « Buy it again » et « Cold start » ; les autres restent à compléter.
+
+| Fonction | Approche retenue | Résultat clé | Justification |
+|---|---|---|---|
+| Trending and usual products | À compléter | | |
+| Buy it again | Gradient boosting, seuil de confiance 0,7 | precision@5 0,7915 contre 0,7715 pour la baseline « récente » | Bat les baselines ; entraînement environ 3,4 fois plus rapide que la forêt ; modèle de 718 Ko |
+| Similar products | À compléter | | |
+| Recommended for you | À compléter | | |
+| Cold start | Préférences déclarées (0 commande), habitudes (1), « N'oubliez pas… » (2 ou plus) | precision@5 de 0,163 sans commande à environ 0,62 avec 10 commandes | Seuils de bascule déduits de la courbe ; seules les préférences déclarées sont utilisées |
 
 ## 8. Performance
 
-À compléter. Attendu : temps de réponse et mémoire de l'API IA avant et après optimisation.
+Mesures de la fonction « N'oubliez pas… » (machine de test : à préciser, processeur et mémoire) :
+
+| Mesure | Valeur |
+|---|---|
+| Taille du modèle sauvegardé | 718 Ko |
+| Entraînement du gradient boosting (comparaison, sur le train) | 3,8 s |
+| Chargement des commandes et calcul des variables de tous les villageois | 0,9 s, une seule fois au démarrage de l'API |
+| Une requête « N'oubliez pas… » pour un villageois | 15 ms |
+
+Aucune optimisation n'a été nécessaire à ce stade.
+
+À compléter : mesures sur la machine d'un autre membre de l'équipe, mesures de l'API complète, et celles des autres fonctions.
