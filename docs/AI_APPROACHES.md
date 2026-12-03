@@ -10,15 +10,15 @@ Trois CSV fournis dans `data/raw/` : 896 produits, 1000 villageois, et l'histori
 
 ### Découpage temporel (`data.temporal_split`)
 
-Pour chaque villageois, **sa dernière commande est le test** et toutes les commandes précédentes sont le train. L'ordre est donné par `order_number`.
+Pour chaque villageois, **sa dernière commande est le test** et toutes les commandes précédentes sont le train. L'ordre est donné par `order_number` (vérifié : pour tous les villageois, les dates de commande croissent avec `order_number`).
 
 | | Valeur |
 |---|---|
-| Villageois évalués | 989 sur 1000 (un villageois doit avoir au moins deux commandes pour avoir à la fois du train et du test) |
+| Villageois évalués | 989 sur 1000 (aucun villageois sans commande ; les 11 autres n'ont qu'une seule commande, donc pas de train) |
 | Lignes de train | 402 036 |
 | Lignes de test | 19 092 (environ 19 produits par commande test) |
 
-Pourquoi un découpage temporel : un découpage aléatoire laisserait le modèle apprendre sur une commande récente d'un villageois puis être testé sur une commande plus ancienne du même villageois. Il verrait le futur et les scores seraient trop beaux. Ici, pour chaque villageois, tout ce que voit un recommandeur est antérieur à la commande à prédire. Un test automatisé (`tests/test_data.py`) vérifie qu'aucune commande n'est à la fois dans le train et dans le test, et que, pour chaque villageois, le train précède le test.
+Pourquoi un découpage temporel : un découpage aléatoire laisserait le modèle apprendre sur une commande récente d'un villageois puis être testé sur une commande plus ancienne du même villageois. Il verrait le futur et les scores seraient trop beaux. Ici, l'historique propre à chaque villageois que voit un recommandeur est antérieur à la commande à prédire (voir les limites pour les données des autres villageois). Un test automatisé (`tests/test_data.py`) vérifie qu'aucune commande n'est à la fois dans le train et dans le test, et que, pour chaque villageois, le train précède le test.
 
 Règle d'usage : un recommandeur est construit **uniquement à partir de `train`**. `test` ne sert qu'à mesurer.
 
@@ -51,7 +51,7 @@ Un recommandeur volontairement naïf (les 5 produits les plus achetés de toute 
 
 ### Limites
 
-- Le découpage est temporel **par villageois**, pas global : la commande test d'un villageois peut être plus ancienne que des commandes d'autres villageois utilisées pour calculer la popularité ou entraîner un modèle. Ce n'est pas une fuite d'information sur le villageois évalué, mais ce n'est pas non plus une coupure à une date unique.
+- Le découpage est temporel **par villageois**, pas à une date unique : les commandes de test s'étalent du 29/11/2025 au 31/10/2026, et le train va jusqu'au 28/10/2026. Pour un villageois dont la dernière commande est ancienne, la popularité et les modèles apprennent donc aussi sur des commandes plus récentes d'autres villageois. Son propre historique n'est pas touché, mais des tendances globales (la saisonnalité, par exemple) peuvent l'être. Tous les recommandeurs partagent le même train et le même test, donc ils sont comparés dans les mêmes conditions ; en revanche, les valeurs absolues peuvent être un peu optimistes. Nous n'avons pas mesuré cet effet.
 - Une seule commande de test par villageois : les scores ont une marge d'incertitude que nous n'avons mesurée que pour le cold start (plusieurs tirages).
 - Les métriques mesurent l'accord avec les achats passés, pas la satisfaction réelle des villageois.
 
@@ -239,7 +239,7 @@ Lignes complétées pour « Buy it again » et « Cold start » ; les autres res
 
 ## 8. Performance
 
-Mesures de la fonction « N'oubliez pas… » (machine de test : à préciser, processeur et mémoire) :
+Mesures de la fonction « N'oubliez pas… » (machine de test : AMD Ryzen 7 7730U, 14 Go de mémoire, Linux, Python 3.12) :
 
 | Mesure | Valeur |
 |---|---|
