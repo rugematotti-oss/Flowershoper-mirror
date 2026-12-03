@@ -116,3 +116,33 @@ def test_non_positive_quantity_raises_error():
 
     with pytest.raises(ValueError, match="positive finite"):
         fit_collaborative(orders)
+def test_alpha_zero_does_not_fall_back_to_collaborative(orders):
+    model = fit_collaborative(orders, method="item_knn")
+
+    results = recommend_for_you(
+        model, None, "u1", k=5, alpha=0.0
+    )
+
+    assert results == []
+
+
+def test_alpha_one_does_not_calculate_content_channel(orders):
+    class FailingContentModel:
+        idx = FakeContentModel.idx
+
+        def recommend(self, *args, **kwargs):
+            raise AssertionError(
+                "Content channel must not run when alpha=1"
+            )
+
+    model = fit_collaborative(orders, method="item_knn")
+
+    results = recommend_for_you(
+        model,
+        FailingContentModel(),
+        "u1",
+        k=5,
+        alpha=1.0,
+    )
+
+    assert results

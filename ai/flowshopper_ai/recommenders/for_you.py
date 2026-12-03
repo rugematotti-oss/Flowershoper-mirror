@@ -181,6 +181,7 @@ def recommend_for_you(
         return []
 
     history = collab_model.user_history.get(villager_id, set())
+
     candidates = [
         product_id
         for product_id in collab_model.product_ids
@@ -190,42 +191,63 @@ def recommend_for_you(
     if not candidates:
         return []
 
-    collab_raw = _collaborative_scores(collab_model, villager_id)
-    content_raw_map = _content_scores(
-        content_model, collab_model, villager_id
-    )
-    content_raw = np.array(
-        [content_raw_map.get(product_id, 0.0) for product_id in collab_model.product_ids]
-    )
-
-    collab_norm = _normalize(collab_raw)
-    content_norm = _normalize(content_raw)
-
-    has_collab = np.any(collab_norm > 0)
-    has_content = np.any(content_norm > 0)
-
-    if has_collab and has_content:
-        combined = alpha * collab_norm + (1.0 - alpha) * content_norm
-    elif has_collab:
-        combined = collab_norm
-    elif has_content:
-        combined = content_norm
-    else:
-        return []
-
     candidate_indices = [
         collab_model.product_index[product_id]
         for product_id in candidates
     ]
 
-    ranked_indices = sorted(
-        candidate_indices,
-        key=lambda index: combined[index],
+    # Calculate only the channels required by the selected configuration.
+    collab_norm = None
+    content_norm = None
+
+    if alpha > 0:
+        collab_raw = _collaborative_scores(
+            collab_model, villager_id
+        )
+        collab_norm = _normalize(collab_raw[candidate_indices])
+
+    if alpha < 1:
+        content_raw_map = _content_scores(
+            content_model, collab_model, villager_id
+        )
+        content_raw = np.array([
+            content_raw_map.get(product_id, 0.0)
+            for product_id in candidates
+        ])
+        content_norm = _normalize(content_raw)
+
+    if alpha == 0:
+        # Strict content-only mode.
+        combined = content_norm
+
+    elif alpha == 1:
+        # Strict collaborative-only mode.
+        combined = collab_norm
+
+    else:
+        has_collab = np.any(collab_norm > 0)
+        has_content = np.any(content_norm > 0)
+
+        if has_collab and has_content:
+            combined = (
+                alpha * collab_norm
+                + (1.0 - alpha) * content_norm
+            )
+        elif has_collab:
+            combined = collab_norm
+        elif has_content:
+            combined = content_norm
+        else:
+            return []
+
+    ranked_positions = sorted(
+        range(len(candidates)),
+        key=lambda position: combined[position],
         reverse=True,
     )
 
     return [
-        collab_model.product_ids[index]
-        for index in ranked_indices[:k]
-        if combined[index] > 0
+        candidates[position]
+        for position in ranked_positions[:k]
+        if combined[position] > 0
     ]
