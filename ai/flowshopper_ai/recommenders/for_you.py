@@ -164,7 +164,7 @@ def _normalize(values):
     return (values - minimum) / (maximum - minimum)
 
 
-def recommend_for_you(
+def recommend_for_you_detailed(
     collab_model: CollaborativeModel,
     content_model,
     villager_id: str,
@@ -247,7 +247,28 @@ def recommend_for_you(
     )
 
     return [
-        candidates[position]
-        for position in ranked_positions[:k]
-        if combined[position] > 0
-    ]
+    {
+        "product_id": candidates[position],
+        "score": round(float(combined[position]), 4),
+    }
+    for position in ranked_positions[:k]
+    if combined[position] > 0
+]
+
+def recommend_for_you(
+    collab_model: CollaborativeModel,
+    content_model,
+    villager_id: str,
+    k: int = 5,
+    alpha: float = 0.5,
+) -> list[str]:
+    """Return product IDs for backward compatibility."""
+    results = recommend_for_you_detailed(
+        collab_model=collab_model,
+        content_model=content_model,
+        villager_id=villager_id,
+        k=k,
+        alpha=alpha,
+    )
+
+    return [item["product_id"] for item in results]

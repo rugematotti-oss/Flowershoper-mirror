@@ -146,3 +146,44 @@ def test_alpha_one_does_not_calculate_content_channel(orders):
     )
 
     assert results
+
+
+def test_detailed_recommendations_return_scores(orders):
+    from flowshopper_ai.recommenders.for_you import (
+        recommend_for_you_detailed,
+    )
+
+    model = fit_collaborative(orders, method="item_knn")
+
+    results = recommend_for_you_detailed(
+        model, FakeContentModel(), "u1", k=5, alpha=0.5
+    )
+
+    assert results
+    assert all("product_id" in item for item in results)
+    assert all("score" in item for item in results)
+    assert all(0 <= item["score"] <= 1 for item in results)
+
+
+def test_detailed_recommendations_are_ranked(orders):
+    from flowshopper_ai.recommenders.for_you import (
+        recommend_for_you_detailed,
+    )
+
+    model = fit_collaborative(orders, method="item_knn")
+
+    results = recommend_for_you_detailed(
+        model, FakeContentModel(), "u1", k=5, alpha=0.5
+    )
+
+    scores = [item["score"] for item in results]
+
+    assert scores == sorted(scores, reverse=True)
+
+
+def test_original_interface_still_returns_product_ids(orders):
+    model = fit_collaborative(orders, method="item_knn")
+
+    results = recommend_for_you(model, None, "u1")
+
+    assert all(isinstance(item, str) for item in results)
