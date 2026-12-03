@@ -19,6 +19,38 @@ Modèle d'entrée :
 
 ---
 
+## 01/12/2026 — Champ allergènes vide traité comme inconnu, donc non sûr
+
+**Statut :** proposée, à valider par l'équipe
+
+### Context
+
+Le filtre de sécurité commun (`ai/flowshopper_ai/safety.py`) est appelé en dernier par toutes les fonctions de recommandation. Il fallait décider quoi faire d'un produit dont le champ `allergens` est vide : 603 produits sur 896 sont dans ce cas, dont tous les produits Household, Personal Care et Pet. Le catalogue ne distingue pas « aucun allergène » de « allergènes non renseignés ». La décision devait être prise maintenant, car P2 (cold start) et P3 (similaires, « Choisi pour vous ») branchent le filtre dès cette semaine.
+
+### Positions
+
+- Règle du sujet : « An unknown allergen field is never treated as safe ».
+- Option stricte (P1) : un champ vide est inconnu, donc exclu pour tout villageois qui a déclaré au moins une allergie. Pour un villageois sans allergie déclarée, le champ vide ne pose pas de problème.
+- Option souple : considérer un champ vide comme « aucun allergène ». Elle a été écartée, car elle contredit le sujet et peut exposer un villageois allergique.
+- Point relevé : le cold start actuel (branche de P2) garde les produits à champ vide. Il devra appeler `filter_safe` en dernier.
+
+### Decision
+
+Option stricte. Un produit est exclu s'il contient un allergène déclaré, ou si son champ allergènes est vide alors que le villageois a déclaré une allergie. Les régimes déclarés (`vegan`, `vegetarian`, `gluten_free`) sont vérifiés sur les labels des produits Food et Beverages ; un produit vegan convient aussi au régime végétarien. Un produit absent du catalogue est retiré. Proposé par P1, à valider par l'équipe.
+
+### Impact
+
+- Les 137 villageois allergiques ne se voient proposer que 96 à 289 produits (216 en moyenne sur 896). Les listes restent remplissables, mais aucun produit d'entretien, d'hygiène ou pour animaux ne leur est recommandé.
+- Équipe IA : chaque fonction appelle `filter_safe` (ou `safe_mask` avant le classement), sans réécrire son propre filtre. Les tests `ai/tests/test_safety.py` vérifient la règle sur tous les villageois allergiques du jeu fourni.
+- Équipe Web : un produit exclu pour cause d'allergène peut déclencher « Remplacer par… ». La fiche produit peut afficher « allergènes non renseignés ».
+- Planning : aucun retard. Le filtre est livré avant le cold start et l'hybride.
+
+### Contract change
+
+Aucune pour l'instant. La règle sera écrite dans la section 6 de CONTRACT.md à la prochaine version du contrat.
+
+---
+
 ## 24/11/2026 — Organisation du dépôt et stack technique
 
 **Statut :** proposée, à valider par l'équipe
