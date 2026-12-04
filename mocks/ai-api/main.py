@@ -1,177 +1,156 @@
+# Mock de l'API IA : mêmes routes que la vraie API, réponses fixes, port 8001
+
+import asyncio
 import os
-from datetime import datetime, timezone
-from typing import Literal
 
-from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, Query
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
-load_dotenv()
+from fixtures import ERRORS, FIXTURES
 
-MOCK_HOST = os.getenv("MOCK_AI_API_HOST", "0.0.0.0")
-MOCK_PORT = int(os.getenv("MOCK_AI_API_PORT", "8001"))
+app = FastAPI(title="Flowshopper AI API (mock)", version="0.1.0")
 
-app = FastAPI(
-    title="Flowshopper Mock AI API",
-    version="0.1.0-mock",
-    description="Contract-shaped mock recommendations API for Web integration (port 8001).",
-)
+MODEL_VERSION = "mock-0.1"
+VILLAGER_PATTERN = r"^V-\d{4,}$"
+PRODUCT_PATTERN = r"^FS-\d{4}$"
 
 
-class RecommendationItem(BaseModel):
-    product_id: str
-    score: float = Field(..., ge=0.0, le=1.0)
-    reason: str
-    is_simulated: bool = False
+# --- Outils communs ---
+
+def error(code: str, status: int | None = None, message: str | None = None) -> JSONResponse:
+    """Erreur explicite au format du contrat."""
+    default_status, default_message = ERRORS.get(code, (400, code))
+    return JSONResponse(
+        status_code=status or default_status,
+        content={"error": {"code": code, "message": message or default_message}},
+    )
 
 
-class RecommendationResponse(BaseModel):
-    user_id: str | None = None
-    endpoint: str
-    items: list[RecommendationItem]
-    generated_at: str
+async def respond(feature: str, villager_id: str | None, k: int, simulate_error: str | None, delay_ms: int):
+    """Renvoie la réponse fixe d'une fonction, ou l'erreur / le retard demandés pour tester le site."""
+    if delay_ms:
+        await asyncio.sleep(delay_ms / 1000)
+    if simulate_error:
+        return error(simulate_error)
+    return {
+        "feature": feature,
+        "villager_id": villager_id,
+        "items": FIXTURES[feature][:k],
+        "model_version": MODEL_VERSION,
+    }
 
 
-class RerankRequest(BaseModel):
-    query: str = Field(..., min_length=1)
-    product_ids: list[str] = Field(..., min_length=1)
-    user_id: str | None = None
-    allergens: list[str] = Field(default_factory=list)
-    diets: list[str] = Field(default_factory=list)
-
-
-class RerankResponse(BaseModel):
-    query: str
-    ordered_product_ids: list[str]
-    reasons: dict[str, str]
-
-
-class ReactionEvent(BaseModel):
-    user_id: str = Field(..., min_length=1)
-    product_id: str = Field(..., min_length=1)
-    reaction: Literal["like", "dislike", "ignore", "click", "add_to_cart"]
-    source: str = "web"
-
-
-def _sample_items(prefix: str, reason: str, limit: int = 5) -> list[RecommendationItem]:
-    sample_ids = ["FS-0001", "FS-0012", "FS-0024", "FS-0038", "FS-0051", "FS-0067"]
-    return [
-        RecommendationItem(
-            product_id=pid if idx == 0 else f"{prefix}-{pid}",
-            score=round(max(0.1, 0.95 - idx * 0.12), 2),
-            reason=reason,
-        )
-        for idx, pid in enumerate(sample_ids[:limit])
-    ]
-
+# --- Santé ---
 
 @app.get("/health")
-def health() -> dict[str, str]:
-    return {
-        "status": "ok",
-        "mode": "mock",
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-    }
+def health():
+    return {"status": "ok", "service": "ai-mock", "version": MODEL_VERSION}
 
 
-@app.get("/recommendations/trending", response_model=RecommendationResponse)
-def trending(
+# --- Les 5 fonctions de recommandation ---
+
+@app.get("/recommendations/popular")
+async def popular(
+    villager_id: str | None = Query(None, pattern=VILLAGER_PATTERN),
     category: str | None = None,
-    limit: int = Query(default=5, ge=1, le=50),
-) -> RecommendationResponse:
-    reason = f"Popular across the island in {category}" if category else "Popular across the island"
-    return RecommendationResponse(
-        endpoint="trending",
-        items=_sample_items("TRD", reason, limit),
-        generated_at=datetime.now(timezone.utc).isoformat(),
-    )
+    k: int = Query(5, ge=1, le=20),
+    simulate_error: str | None = None,
+    delay_ms: int = 0,
+):
+    return await respond("popular", villager_id, k, simulate_error, delay_ms)
 
 
-@app.get("/recommendations/usual/{user_id}", response_model=RecommendationResponse)
-def usual(user_id: str, limit: int = Query(default=5, ge=1, le=50)) -> RecommendationResponse:
-    return RecommendationResponse(
-        user_id=user_id,
-        endpoint="usual",
-        items=_sample_items("USU", "In 6 of your last 10 orders", limit),
-        generated_at=datetime.now(timezone.utc).isoformat(),
-    )
+@app.get("/recommendations/usual")
+async def usual(
+    villager_id: str = Query(..., pattern=VILLAGER_PATTERN),
+    k: int = Query(5, ge=1, le=20),
+    simulate_error: str | None = None,
+    delay_ms: int = 0,
+):
+    return await respond("usual", villager_id, k, simulate_error, delay_ms)
 
 
-@app.get("/recommendations/buy-again/{user_id}", response_model=RecommendationResponse)
-def buy_again(user_id: str, limit: int = Query(default=5, ge=1, le=50)) -> RecommendationResponse:
-    return RecommendationResponse(
-        user_id=user_id,
-        endpoint="buy_again",
-        items=_sample_items("AGN", "Due for a restock based on your order cadence", limit),
-        generated_at=datetime.now(timezone.utc).isoformat(),
-    )
+@app.get("/recommendations/buy-again")
+async def buy_again(
+    villager_id: str = Query(..., pattern=VILLAGER_PATTERN),
+    k: int = Query(5, ge=1, le=20),
+    simulate_error: str | None = None,
+    delay_ms: int = 0,
+):
+    return await respond("buy-again", villager_id, k, simulate_error, delay_ms)
 
 
-@app.get("/recommendations/similar/{product_id}", response_model=RecommendationResponse)
-def similar(
-    product_id: str,
-    user_id: str | None = None,
-    allergens: list[str] = Query(default=[]),
-    diets: list[str] = Query(default=[]),
-    limit: int = Query(default=5, ge=1, le=50),
-) -> RecommendationResponse:
-    constraint_note = ""
-    if allergens or diets:
-        constraint_note = f" (filtered for {', '.join(allergens + diets)})"
-    return RecommendationResponse(
-        user_id=user_id,
-        endpoint="similar",
-        items=_sample_items(
-            "SIM",
-            f"Close match to {product_id} with similar nutrition and price{constraint_note}",
-            limit,
-        ),
-        generated_at=datetime.now(timezone.utc).isoformat(),
-    )
+@app.get("/recommendations/similar")
+async def similar(
+    product_id: str = Query(..., pattern=PRODUCT_PATTERN),
+    villager_id: str | None = Query(None, pattern=VILLAGER_PATTERN),
+    reason: str = Query("similar", pattern="^(similar|out_of_stock|allergen)$"),
+    k: int = Query(5, ge=1, le=20),
+    simulate_error: str | None = None,
+    delay_ms: int = 0,
+):
+    return await respond("similar", villager_id, k, simulate_error, delay_ms)
 
 
-@app.get("/recommendations/for-you/{user_id}", response_model=RecommendationResponse)
-def for_you(user_id: str, limit: int = Query(default=5, ge=1, le=50)) -> RecommendationResponse:
-    return RecommendationResponse(
-        user_id=user_id,
-        endpoint="for_you",
-        items=_sample_items("FYU", "Picked for you from similar shoppers and your tastes", limit),
-        generated_at=datetime.now(timezone.utc).isoformat(),
-    )
+@app.get("/recommendations/for-you")
+async def for_you(
+    villager_id: str = Query(..., pattern=VILLAGER_PATTERN),
+    k: int = Query(5, ge=1, le=20),
+    simulate_error: str | None = None,
+    delay_ms: int = 0,
+):
+    return await respond("for-you", villager_id, k, simulate_error, delay_ms)
 
 
-@app.post("/search/rerank", response_model=RerankResponse)
-def rerank(payload: RerankRequest) -> RerankResponse:
-    ordered = list(dict.fromkeys(payload.product_ids))
-    reasons = {
-        pid: f"Matches '{payload.query}' and your profile"
-        for pid in ordered
-    }
-    return RerankResponse(query=payload.query, ordered_product_ids=ordered, reasons=reasons)
+@app.get("/recommendations/cold-start")
+async def cold_start(
+    villager_id: str = Query(..., pattern=VILLAGER_PATTERN),
+    k: int = Query(5, ge=1, le=20),
+    simulate_error: str | None = None,
+    delay_ms: int = 0,
+):
+    return await respond("cold-start", villager_id, k, simulate_error, delay_ms)
 
 
-@app.post("/reactions")
-def record_reaction(event: ReactionEvent) -> dict[str, object]:
-    return {
-        "accepted": True,
-        "user_id": event.user_id,
-        "product_id": event.product_id,
-        "reaction": event.reaction,
-    }
+# --- Recherche : renvoie les produits dans le même ordre ---
+
+class RerankRequest(BaseModel):
+    villager_id: str
+    product_ids: list[str]
 
 
-@app.delete("/villagers/{user_id}")
-def erase_villager(user_id: str) -> dict[str, object]:
-    if not user_id.strip():
-        raise HTTPException(status_code=400, detail="Invalid villager id")
-    return {
-        "erased": True,
-        "user_id": user_id,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-    }
+@app.post("/search/rerank")
+def search_rerank(body: RerankRequest):
+    return {"villager_id": body.villager_id, "product_ids": body.product_ids, "model_version": MODEL_VERSION}
 
+
+# --- Événements, préférences, effacement, stock : accusés de réception ---
+
+@app.post("/events", status_code=202)
+def receive_events(body: dict):
+    events = body.get("events", [])
+    return {"accepted": len(events), "rejected": 0}
+
+
+@app.put("/villagers/{villager_id}/preferences")
+def update_preferences(villager_id: str, body: dict):
+    return {"villager_id": villager_id, "updated": True}
+
+
+@app.delete("/villagers/{villager_id}")
+def erase_villager(villager_id: str):
+    return {"villager_id": villager_id, "erased": True}
+
+
+@app.post("/stock")
+def update_stock(body: dict):
+    return {"product_id": body.get("product_id"), "updated": True}
+
+
+# --- Lancement direct : python main.py ---
 
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("main:app", host=MOCK_HOST, port=MOCK_PORT, reload=True)
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("AI_MOCK_PORT", "8001")))
