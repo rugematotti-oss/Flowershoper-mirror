@@ -3,7 +3,9 @@
 import pandas as pd
 
 from flowshopper_ai.data import load_orders, temporal_split
-from flowshopper_ai.recommenders.buy_again import FEATURE_COLUMNS, build_features, train_buy_again
+from flowshopper_ai.recommenders.buy_again import (
+    FEATURE_COLUMNS, build_features, rank_candidates, train_buy_again,
+)
 
 K = 5
 THRESHOLDS = [0.0, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
@@ -17,7 +19,7 @@ def threshold_table(model, history, truth_orders):
     X = X[X["user_id"].isin(truth)].copy()
     X["score"] = model.predict_proba(X[FEATURE_COLUMNS])[:, 1]
 
-    top = X.sort_values("score", ascending=False).groupby("user_id").head(K).copy()
+    top = rank_candidates(X).groupby("user_id").head(K).copy()
     top["hit"] = [p in truth[u] for u, p in zip(top["user_id"], top["product_id"])]
     n_users = len(truth)
 

@@ -1,4 +1,4 @@
-"""Compare les approches « N'oubliez pas… » à des baselines, avec le protocole commun."""
+''' N'oubliez pas… » : classification binaire « dans la prochaine commande ? '''
 
 import numpy as np
 import pandas as pd
@@ -21,6 +21,7 @@ FEATURE_COLUMNS = [
     "avg_basket",          # taille moyenne de ses commandes précédentes
 ]
 DEFAULT_THRESHOLD = 0.7  # choisi sur validation, voir scripts/threshold_buy_again.py
+
 
 def build_features(orders: pd.DataFrame, with_labels: bool = True) -> pd.DataFrame:
     """Construit les variables sans fuite : pour une commande cible t, seules les commandes < t sont utilisées.
@@ -87,6 +88,7 @@ def _user_features(user_id: str, g: pd.DataFrame, with_labels: bool) -> pd.DataF
 
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
+
 MODEL_NAMES = ("logistic_regression", "random_forest", "gradient_boosting")
 
 
@@ -110,6 +112,16 @@ def train_buy_again(features: pd.DataFrame, model_name: str = "logistic_regressi
     return model
 
 
+def rank_candidates(rows: pd.DataFrame) -> pd.DataFrame:
+    """Classe les candidats par score décroissant. Les égalités sont départagées de façon
+    déterministe (récence, nombre d'achats, identifiant produit) : le résultat ne dépend plus
+    de l'ordre des lignes."""
+    return rows.sort_values(
+        ["score", "share_last5", "n_purchases", "product_id"],
+        ascending=[False, False, False, True],
+    )
+
+
 def recommend_buy_again(model, features, villager_id, k=5, threshold=DEFAULT_THRESHOLD) -> list[str]:
     """Renvoie au plus k produits au-dessus du seuil de confiance (liste vide si aucun).
 
@@ -119,9 +131,10 @@ def recommend_buy_again(model, features, villager_id, k=5, threshold=DEFAULT_THR
     if rows.empty:
         return []  # villageois sans historique : c'est le travail du cold start
     scores = model.predict_proba(rows[FEATURE_COLUMNS])[:, 1]
-    rows = rows.assign(score=scores)
-    rows = rows[rows["score"] >= threshold].sort_values("score", ascending=False)
+    rows = rank_candidates(rows.assign(score=scores))
+    rows = rows[rows["score"] >= threshold]
     return rows["product_id"].head(k).tolist()
+
 
 MODEL_FILENAME = "buy_again.joblib"
 DEFAULT_MODEL_NAME = "gradient_boosting"  # retenu après comparaison, voir docs/AI_APPROACHES.md

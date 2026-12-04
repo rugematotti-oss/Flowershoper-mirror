@@ -97,3 +97,10 @@ def test_save_and_load_roundtrip(tmp_path):
 def test_missing_model_gives_explicit_error(tmp_path):
     with pytest.raises(FileNotFoundError, match="train_all"):
         load_buy_again_model(tmp_path / "absent.joblib")
+
+def test_ranking_is_deterministic_when_scores_tie():
+    rows = _candidates()
+    rows["n_purchases"] = 5   # tous les candidats ont alors le même score avec FakeModel
+    a = recommend_buy_again(FakeModel(), rows, "V-1", k=4, threshold=0.0)
+    b = recommend_buy_again(FakeModel(), rows.sample(frac=1, random_state=0), "V-1", k=4, threshold=0.0)
+    assert a == b == ["A", "B", "C", "D"]
