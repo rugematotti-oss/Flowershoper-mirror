@@ -57,7 +57,8 @@ def run(seed):
     test_new = test[test["user_id"].isin(new_users)]
 
     pop = popularity_scores(known)
-    pop_ranking = pop.sort_values(ascending=False).index.tolist()
+    # égalités de popularité départagées par l'identifiant produit : classement déterministe
+    pop_ranking = pop.sort_index().sort_values(ascending=False, kind="mergesort").index.tolist()
     model = ba.train_buy_again(ba.build_features(known), ba.DEFAULT_MODEL_NAME)
     cold = {u: recommend_cold_start(declared(u), catalog, pop, 3 * K) for u in new_users}
 
@@ -74,7 +75,7 @@ def run(seed):
         X = ba.build_features(hist, with_labels=False)
         if len(X):
             X["score"] = model.predict_proba(X[ba.FEATURE_COLUMNS])[:, 1]
-            X = X.sort_values("score", ascending=False)
+            X = ba.rank_candidates(X)
             ba_ranked = X.groupby("user_id")["product_id"].apply(list).to_dict()
             for th in THRESHOLDS:
                 conf = X[X["score"] >= th]

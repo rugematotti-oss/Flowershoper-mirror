@@ -37,6 +37,12 @@ Un recommandeur propose une liste de k produits. Cette liste est comparée aux p
 
 La fonction `evaluate(recommend, train, test, k, catalog_size)` applique le même principe d'évaluation à un recommandeur dont la fonction `recommend(user_id, k)` renvoie une liste d'identifiants de produits. Les métriques sont ensuite moyennées sur les villageois évalués.
 
+### Égalités de score
+
+Quand plusieurs produits ont exactement le même score (cas fréquent : des produits aux variables identiques), l'ordre entre eux doit être fixé, sinon le résultat dépend de l'ordre des lignes. Pour « N'oubliez pas… », les égalités sont départagées par `rank_candidates` : récence (`share_last5`), nombre d'achats, puis identifiant produit. Pour les baselines, elles le sont par l'identifiant produit. Un test automatisé (`tests/test_buy_again.py`) vérifie que le classement ne dépend plus de l'ordre des lignes.
+
+Deux mesures motivent cette règle : avec la même régression logistique et les mêmes données, la precision@5 variait de 0,7767 à 0,7784 selon l'ordre des lignes ; et la baseline « récente » est passée de 0,7715 à 0,7804 en changeant seulement la règle de départage. Cela donne un ordre de grandeur de l'incertitude : un écart d'environ un point entre deux approches ne doit pas être interprété comme une différence établie.
+
 ### Valeur de k
 
 **k = 5** : le sujet demande des listes courtes (« une poignée de produits »). Comme une commande contient environ 19 produits, le Recall@5 est plafonné autour de 0,26, même pour une liste parfaite. Les valeurs de rappel sont donc relativement faibles par construction ; les comparaisons entre approches sont plus importantes que leur valeur absolue.
@@ -106,7 +112,7 @@ Aucune variable ne décrit la santé du villageois : seules ses commandes passé
 | Forêt aléatoire | 100 arbres, profondeur 12, 50 échantillons minimum par feuille, 30 % des lignes par arbre |
 | Gradient boosting | `HistGradientBoostingClassifier`, 200 itérations, taux d'apprentissage 0,1, profondeur 6 |
 
-Les baselines de cette comparaison sont **provisoires** : ce sont des classements fondés sur une seule variable, en attendant la baseline « usuels » du module `popular` / `usual` (fréquence + récence).
+Les baselines de cette comparaison sont **provisoires** : ce sont des classements par une seule variable, en attendant la baseline « usuels » du module `popular` / `usual` (fréquence + récence). Leurs égalités sont départagées par l'identifiant produit.
 
 Pour gérer le déséquilibre des classes, l'accuracy n'est pas utilisée. Les approches sont comparées avec les mêmes métriques de classement que le reste du projet. Aucun `class_weight` n'est appliqué, afin de conserver des probabilités interprétables et de donner un sens au seuil de confiance.
 
@@ -114,13 +120,15 @@ Pour gérer le déséquilibre des classes, l'accuracy n'est pas utilisée. Les a
 
 | Approche | Precision@5 | Recall@5 | NDCG@5 | Couverture | Entraînement |
 |---|---|---|---|---|---|
-| Baseline fréquence | 0,7519 | 0,2168 | 0,7638 | 0,5993 | |
-| Baseline récente | 0,7715 | 0,2229 | 0,7779 | 0,5971 | |
-| Régression logistique | 0,7808 | 0,2255 | 0,7889 | 0,5859 | 1,5 s |
-| Forêt aléatoire | **0,7956** | **0,2352** | **0,8027** | 0,6083 | 13,0 s |
-| Gradient boosting | 0,7915 | 0,2339 | 0,7981 | 0,6105 | 3,8 s |
+| Baseline fréquence | 0,7575 | 0,2185 | 0,7700 | 0,5681 | |
+| Baseline récente | 0,7804 | 0,2245 | 0,7898 | 0,5123 | |
+| Régression logistique | 0,7826 | 0,2262 | 0,7899 | 0,5770 | 1,8 s |
+| Random forest | **0,7951** | **0,2354** | **0,8018** | 0,6038 | 13,1 s |
+| Gradient boosting | 0,7939 | 0,2347 | 0,7996 | 0,6060 | 3,8 s |
 
-Les trois modèles dépassent les deux baselines. Le gain reste modeste : environ 2,4 points de Precision@5 pour la forêt et 2,0 points pour le gradient boosting par rapport à la meilleure baseline. Cette baseline est déjà forte parce que 88 % des achats sont des rachats : un simple classement par habitude capture une grande partie du comportement.
+La forêt aléatoire et le gradient boosting battent les deux baselines : environ 1,4 à 1,5 point de precision@5 de plus que la meilleure (la baseline « récente »). La régression logistique est à égalité avec la baseline « récente » (+0,2 point de precision@5, ndcg@5 identique) : elle ne la bat pas de façon mesurable. Le sujet demande que le classifieur batte la baseline « usuels » : c'est le cas pour les deux modèles à arbres, avec un gain modeste. La baseline est forte parce que 88 % des achats sont des rachats : un simple classement par habitude fait déjà l'essentiel.
+
+Ce gain est du même ordre que l'effet de la règle de départage des égalités (section 1) : la baseline « récente » passe de 0,7715 à 0,7804 selon la façon dont ses égalités sont départagées. Un écart d'environ un point doit donc être lu avec prudence.
 
 La couverture a peu de signification pour cette fonctionnalité, puisque seuls des produits déjà achetés peuvent être recommandés. Elle est donnée à titre indicatif.
 
@@ -130,61 +138,33 @@ Le sujet demande de ne pas proposer un produit lorsque la confiance du modèle e
 
 | Seuil | Produits proposés / villageois (validation) | Villageois avec au moins une suggestion (validation) | Précision des produits proposés (validation) | Précision (test) |
 |---|---|---|---|---|
-| 0,0 à 0,4 | 4,99 | 100 % | 0,795 | 0,789 |
-| 0,5 | 4,88 | 98,4 % | 0,804 | 0,802 |
-| 0,6 | 4,82 | 98,3 % | 0,806 | 0,805 |
-| **0,7** | **4,54** | **95,9 %** | **0,810** | **0,813** |
-| 0,8 | 2,95 | 80,7 % | 0,830 | 0,830 |
+| 0,0 et 0,3 | 4,99 | 100 % | 0,797 | 0,796 |
+| 0,4 | 4,99 | 100 % | 0,798 | 0,795 |
+| 0,5 | 4,88 | 98,4 % | 0,804 | 0,805 |
+| 0,6 | 4,82 | 98,3 % | 0,806 | 0,808 |
+| **0,7** | **4,54** | **95,9 %** | **0,810** | **0,815** |
+| 0,8 | 2,95 | 80,7 % | 0,829 | 0,832 |
 
 La précision augmente avec le seuil et les résultats de validation et de test diffèrent de moins d'un point. La probabilité du modèle exprime donc une confiance relativement cohérente. Au-dessus de 0,7, la perte de couverture devient toutefois importante : environ 19 % des villageois n'ont plus aucune suggestion, pour seulement deux points de précision supplémentaires.
 
-**Seuil retenu : 0,7** (`DEFAULT_THRESHOLD`). Son effet sur la précision moyenne est limité, car les cinq premiers résultats sont déjà solides. Il sert surtout de garde-fou pour les cas où le modèle est incertain.
+**Seuil retenu : 0,7** (`DEFAULT_THRESHOLD`). Son effet sur la précision moyenne reste modeste (environ 1 à 2 points par rapport à l'absence de seuil : 0,797 vers 0,810 en validation, 0,796 vers 0,815 sur le test), parce que le top 5 est déjà solide : il sert surtout de garde-fou pour les cas où le modèle est incertain.
 
 ### Choix : gradient boosting
 
 | Critère | Forêt aléatoire | Gradient boosting |
 |---|---|---|
-| Precision@5 / NDCG@5 | 0,7956 / 0,8027 | 0,7915 / 0,7981 |
-| Entraînement | 13,0 s | 3,8 s (environ 3,4 fois plus rapide) |
+| precision@5 / ndcg@5 | 0,7951 / 0,8018 | 0,7939 / 0,7996 |
+| Entraînement | 13,1 s | 3,8 s (3 à 3,5 fois plus rapide selon les exécutions) |
 
-L'écart de qualité (0,004) est faible. Il n'a pas été mesuré sur plusieurs tirages : nous ne concluons donc pas que la forêt est significativement meilleure. Le **gradient boosting** est retenu pour son temps d'entraînement plus court. Le modèle sauvegardé (`ai/models/buy_again.joblib`) pèse 718 Ko.
+L'écart de qualité est négligeable (0,001 de precision@5) et n'a pas été mesuré sur plusieurs tirages : nous ne concluons pas que l'un est meilleur. Nous retenons le **gradient boosting** pour son entraînement plus rapide. Le modèle sauvegardé (`ai/models/buy_again.joblib`) pèse 718 Ko.
 
 ### Limites
 
-- Les baselines sont provisoires et devront être comparées à celle du module `popular` / `usual`.
-- Un seul découpage entraînement / test est utilisé pour comparer les modèles ; aucun test sur plusieurs tirages n'a été réalisé.
-- Les hyperparamètres ne sont pas optimisés : des valeurs raisonnables par défaut ont été utilisées.
-- Cette fonctionnalité ne gère pas directement la sécurité liée aux allergènes. Le filtre commun (`safety.py`) doit être appliqué après le modèle, dans l'API.
-
-## 4. Produits similaires (« Similar products »)
-
-### Objectif
-
-Pour un produit donné, proposer des produits similaires issus du catalogue. Le recommandeur doit identifier des alternatives pertinentes tout en évitant de proposer le produit lui-même, des doublons ou des produits correspondant à une autre taille du même produit.
-
-Les recommandations sont limitées à la même grande catégorie de produits. Le système peut également appliquer des filtres concernant les allergènes, les régimes alimentaires, la disponibilité en stock et la sous-catégorie.
-
-### Approches comparées
-
-Trois modes de similarité sont disponibles dans `ai/flowshopper_ai/recommenders/similar.py` :
-
-| Approche | Principe | Signaux utilisés |
-|---|---|---|
-| TF-IDF | Compare les descriptions textuelles des produits à l'aide de vecteurs TF-IDF et de la similarité cosinus | Nom, marque et informations textuelles disponibles |
-| Numérique | Compare les caractéristiques numériques des produits | Prix unitaire et informations nutritionnelles disponibles |
-| Blend | Combine les similarités textuelles, numériques et la proximité de sous-catégorie | Texte, données numériques et sous-catégorie |
-
-Dans le mode combiné, les poids utilisés sont :
-
-- Texte : `0.55`
-- Similarité numérique : `0.30`
-- Sous-catégorie : `0.15`
-
-Le score textuel est normalisé avant la combinaison pondérée. Pour les données numériques, les prix ne sont comparés que lorsque les produits utilisent la même base d'unité (par exemple, kilogramme, litre ou pièce). Les valeurs manquantes ne sont pas assimilées à des valeurs nulles.
-
-### Règles de filtrage
-
-Le recommandeur applique plusieurs règles pour éviter les recommandations incohérentes :
+- Baselines provisoires, à refaire avec celle du module `popular` / `usual`.
+- Un seul découpage train / test pour la comparaison des modèles ; pas de plusieurs tirages.
+- La régression logistique ne bat pas de façon mesurable la baseline « récente » ; le gain des modèles à arbres (environ 1,4 point) est du même ordre que la sensibilité aux égalités de score.
+- Hyperparamètres non optimisés (valeurs raisonnables par défaut).
+- Aucune sécurité allergènes dans cette fonction : le filtre commun (`safety.py`) doit être appliqué après le modèle, dans l'API.
 
 - Le produit source n'est jamais recommandé.
 - Les produits d'une autre grande catégorie sont exclus.
@@ -353,27 +333,28 @@ La popularité et le modèle « N'oubliez pas… » sont construits **sans les d
 | Nombre de commandes | Popularité globale | Préférences déclarées | Habitudes + préférences | N'oubliez pas (sans seuil) | Pipeline seuil 0,3 | Pipeline seuil 0,5 | Pipeline seuil 0,7 |
 |---|---|---|---|---|---|---|---|
 | 0 | 0,143 | 0,163 | 0,163 | 0,163 | 0,163 | 0,163 | 0,163 |
-| 1 | 0,143 | 0,163 | **0,420** | 0,375 | 0,375 | 0,417 | 0,420 |
-| 2 | 0,143 | 0,163 | 0,463 | **0,504** | 0,504 | 0,468 | 0,462 |
-| 3 | 0,143 | 0,163 | 0,530 | 0,536 | 0,536 | 0,544 | 0,531 |
-| 5 | 0,143 | 0,163 | 0,569 | 0,574 | 0,574 | 0,576 | 0,579 |
-| 10 | 0,143 | 0,163 | 0,623 | 0,614 | 0,614 | 0,614 | 0,615 |
+| 1 | 0,143 | 0,163 | 0,420 | 0,420 | 0,420 | 0,420 | 0,420 |
+| 2 | 0,143 | 0,163 | 0,463 | **0,530** | 0,530 | 0,474 | 0,464 |
+| 3 | 0,143 | 0,163 | 0,530 | 0,557 | 0,557 | 0,557 | 0,541 |
+| 5 | 0,143 | 0,163 | 0,569 | 0,580 | 0,580 | 0,578 | 0,576 |
+| 10 | 0,143 | 0,163 | 0,623 | 0,620 | 0,620 | 0,617 | 0,617 |
 
 Les approches « pipeline » prennent les produits dont le score dépasse le seuil de confiance du modèle, puis complètent la liste avec les habitudes et enfin les préférences.
 
-L'écart-type de Precision@5 entre les tirages est d'environ 0,009 à 0,022 selon les cas. Une différence doit donc dépasser nettement cet ordre de grandeur pour être considérée comme convaincante.
+L'écart-type de precision@5 entre les tirages est d'environ 0,009 à 0,024 selon les cas. Une différence n'est donc fiable que si elle dépasse nettement cet ordre de grandeur.
 
 ### Interprétation
 
-- **n = 0 :** les préférences déclarées font légèrement mieux que la popularité seule (0,163 contre 0,143). L'écart est du même ordre que l'écart-type : le gain reste à confirmer avec davantage de tirages.
-- **n = 1 :** les habitudes devancent le classifieur (0,420 contre 0,375), avec un écart supérieur à l'écart-type. Avec une seule commande, le classifieur ne dispose pas encore de suffisamment de régularité à exploiter.
-- **n = 2 :** le classifieur passe devant (0,504 contre 0,463). L'écart est proche de deux fois l'écart-type du classifieur (0,022) : cette conclusion reste fragile et doit être confirmée avec davantage de tirages.
-- **n ≥ 3 :** les approches sont à moins d'un point l'une de l'autre, ce qui est du même ordre que le bruit mesuré. Aucune conclusion nette ne peut être tirée entre elles.
-- **Seuil de confiance :** à n = 2, les seuils 0,5 et 0,7 donnent des résultats légèrement inférieurs à la variante sans seuil (0,468 et 0,462 contre 0,504). Le modèle, entraîné principalement sur des historiques plus longs, semble sous-estimer sa confiance avec peu de commandes et se tait alors que les habitudes donnent de meilleurs résultats. Cette mesure complète toujours la liste : elle ne récompense donc pas directement le fait de ne rien proposer. L'intérêt du seuil se situe surtout dans l'interface, où « N'oubliez pas… » ne doit s'afficher que lorsque le modèle est suffisamment sûr.
+- **n = 0** : les préférences déclarées font un peu mieux que la popularité seule (0,163 contre 0,143). L'écart est du même ordre que l'écart-type : léger gain, à confirmer avec plus de tirages.
+- **n = 1** : les habitudes et le classifieur donnent le même résultat (0,420). Avec une seule commande, le classifieur ne fait pas mieux qu'un simple classement par fréquence.
+- **n = 2** : le classifieur est nettement devant les habitudes (0,530 contre 0,463, soit 6,7 points pour un écart-type de 0,012 à 0,018). C'est l'écart le mieux établi de la courbe.
+- **n = 3** : le classifieur est devant de 2,7 points (0,557 contre 0,530) pour un écart-type d'environ 0,02 : indicatif, non concluant.
+- **n ≥ 5** : les écarts sont d'environ un point (0,580 contre 0,569 à n = 5) et s'inversent à n = 10 (0,620 contre 0,623) : dans le bruit, nous ne concluons rien.
+- **Seuil de confiance** : à n = 2, les seuils 0,5 et 0,7 coûtent environ 5,6 et 6,6 points par rapport à l'absence de seuil (0,474 et 0,464 contre 0,530) ; à n = 3, le seuil 0,7 coûte 1,6 point (0,541 contre 0,557). Le modèle, entraîné surtout sur de longs historiques, semble sous-estimer sa confiance avec peu de commandes et se tait, alors que les habitudes qui complètent la liste sont moins bonnes. Cette mesure complète toujours la liste, donc elle ne récompense pas le silence : l'intérêt du seuil se voit dans l'interface, où « N'oubliez pas… » ne s'affiche que si le modèle est sûr.
 
 ### Choix
 
-Les seuils de bascule retenus sont :
+Seuils de bascule : **1 commande** (habitudes) et **2 commandes** (« N'oubliez pas… »), déduits de la courbe (`MIN_ORDERS_BLEND = 1`, `MIN_ORDERS_HISTORY = 2`). Le seuil de 2 commandes est le mieux étayé : l'écart avec les habitudes est plusieurs fois supérieur à l'écart-type. À 1 commande, les deux approches sont à égalité : le choix des habitudes y est celui de la simplicité.
 
 - **1 commande :** utilisation des habitudes (`MIN_ORDERS_BLEND = 1`).
 - **2 commandes ou plus :** utilisation de « N'oubliez pas… » (`MIN_ORDERS_HISTORY = 2`).
