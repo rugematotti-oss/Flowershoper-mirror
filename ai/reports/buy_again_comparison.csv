@@ -1,0 +1,6 @@
+,precision@5,recall@5,ndcg@5,coverage,fit_seconds
+baseline : fréquence (share_all),0.7575,0.2185,0.77,0.5681,
+baseline : récente (share_last5),0.7804,0.2245,0.7898,0.5123,
+logistic_regression,0.7826,0.2262,0.7899,0.577,1.8
+random_forest,0.7951,0.2354,0.8018,0.6038,13.1
+gradient_boosting,0.7939,0.2347,0.7996,0.606,3.8
