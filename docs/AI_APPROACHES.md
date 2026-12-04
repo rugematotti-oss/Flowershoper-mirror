@@ -152,7 +152,7 @@ La précision monte quand le seuil monte et les résultats de validation et de t
 | Critère | Random forest | Gradient boosting |
 |---|---|---|
 | precision@5 / ndcg@5 | 0,7951 / 0,8018 | 0,7939 / 0,7996 |
-| Entraînement | 13,1 s | 3,8 s (environ 3,5 fois plus rapide) |
+| Entraînement | 13,1 s | 3,8 s (3 à 3,5 fois plus rapide selon les exécutions) |
 
 L'écart de qualité est négligeable (0,001 de precision@5) et n'a pas été mesuré sur plusieurs tirages : nous ne concluons pas que l'un est meilleur. Nous retenons le **gradient boosting** pour son entraînement plus rapide. Le modèle sauvegardé (`ai/models/buy_again.joblib`) pèse 718 Ko.
 
@@ -244,7 +244,7 @@ Lignes complétées pour « Buy it again » et « Cold start » ; les autres res
 | Fonction | Approche retenue | Résultat clé | Justification |
 |---|---|---|---|
 | Trending and usual products | À compléter | | |
-| Buy it again | Gradient boosting, seuil de confiance 0,7 | precision@5 0,7939 contre 0,7804 pour la baseline « récente » | Bat les baselines (gain modeste) ; qualité équivalente à la forêt, entraînement environ 3,5 fois plus rapide ; modèle de 718 Ko |
+| Buy it again | Gradient boosting, seuil de confiance 0,7 | precision@5 0,7939 contre 0,7804 pour la baseline « récente » | Bat les baselines (gain modeste) ; qualité équivalente à la forêt, entraînement 3 à 3,5 fois plus rapide ; modèle de 718 Ko |
 | Similar products | À compléter | | |
 | Recommended for you | À compléter | | |
 | Cold start | Préférences déclarées (0 commande), habitudes (1), « N'oubliez pas… » (2 ou plus) | precision@5 de 0,163 sans commande à environ 0,62 avec 10 commandes | Seuils de bascule déduits de la courbe ; seules les préférences déclarées sont utilisées |
