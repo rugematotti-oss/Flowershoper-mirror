@@ -22,6 +22,7 @@ Modèle d'entrée :
 ## 01/12/2026 — Champ allergènes vide traité comme inconnu, donc non sûr
 
 **Statut :** proposée, à valider par l'équipe
+**Statut :** proposée, à trancher en équipe (au 03/12, trois règles différentes coexistent dans le code)
 
 ### Context
 
@@ -37,6 +38,13 @@ Le filtre de sécurité commun (`ai/flowshopper_ai/safety.py`) est appelé en de
 ### Decision
 
 Option stricte. Un produit est exclu s'il contient un allergène déclaré, ou si son champ allergènes est vide alors que le villageois a déclaré une allergie. Les régimes déclarés (`vegan`, `vegetarian`, `gluten_free`) sont vérifiés sur les labels des produits Food et Beverages ; un produit vegan convient aussi au régime végétarien. Un produit absent du catalogue est retiré. Proposé par P1, à valider par l'équipe.
+- Position de P2 (cold start, branche `docs/ai-approaches-p2`) : un champ vide vaut « aucun allergène ». P2 l'a vérifié en cherchant dans les noms de produits des aliments qui contiennent normalement un allergène (aucun cas trouvé), et note lui-même que la règle doit être confirmée et alignée sur `safety.py`.
+- Position de P3 (produits similaires, branche `feature/ai-api`) : une règle par étages. Un champ vide est sûr pour un produit non comestible (sans valeur énergétique) ou pour un fruit ou légume. Pour un autre aliment, il n'est sûr que si un label « sans… » couvre l'allergène (`gluten_free` pour gluten, `lactose_free` pour milk).
+- Désaccord : les trois règles donnent des listes différentes pour un même villageois allergique. Il faut une seule règle, appliquée par une seule fonction.
+
+### Decision
+
+Option stricte. Un produit est exclu s'il contient un allergène déclaré, ou si son champ allergènes est vide alors que le villageois a déclaré une allergie. Les régimes déclarés (`vegan`, `vegetarian`, `gluten_free`) sont vérifiés sur les labels des produits Food et Beverages ; un produit vegan convient aussi au régime végétarien. Un produit absent du catalogue est retiré. Proposé par P1, à valider par l'équipe. La règle par étages de P3 est la piste d'assouplissement la plus défendable : si l'équipe la retient, elle sera ajoutée dans `safety.py`, avec ses tests, pour que toutes les fonctions l'appliquent de la même façon.
 
 ### Impact
 
