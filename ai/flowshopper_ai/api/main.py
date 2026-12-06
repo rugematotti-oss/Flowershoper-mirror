@@ -24,6 +24,7 @@ from flowshopper_ai.recommenders.for_you import (
     recommend_for_you_detailed,
 )
 from flowshopper_ai.safety import filter_safe
+from flowshopper_ai.api.routes import router as routes_router
 from flowshopper_ai.api.schemas import (
     ErrorResponse,
     Reaction,
@@ -197,6 +198,11 @@ app = FastAPI(
     description="Recommendation service called by the Flowshopper web server.",
     lifespan=lifespan,
 )
+
+# popular et usual servis par routes.py, enregistrés avant les stubs
+for _route in routes_router.routes:
+    if _route.path in ("/recommendations/popular", "/recommendations/usual"):
+        app.router.routes.append(_route)
 
 ERRORS = {
     404: {"model": ErrorResponse},

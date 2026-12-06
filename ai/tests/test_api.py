@@ -125,8 +125,6 @@ def test_villager_declared_allergen_applies_via_users_csv(client):
 @pytest.mark.parametrize(
     "path",
     [
-        "/recommendations/popular",
-        "/recommendations/usual?villager_id=V-0001",
         "/recommendations/buy-again?villager_id=V-0001",
         "/recommendations/cold-start?villager_id=V-0001",
     ],
