@@ -1,9 +1,20 @@
 const BASE = '/api';
 
 export class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, detail = null) {
     super(message);
     this.status = status;
+    this.detail = detail;
+  }
+}
+
+// message d'erreur renvoyé par le serveur, s'il est lisible
+async function errorDetail(res) {
+  try {
+    const body = await res.json();
+    return typeof body?.error === 'string' ? body.error : null;
+  } catch {
+    return null;
   }
 }
 
@@ -15,7 +26,7 @@ async function request(path, { method = 'GET', body, signal } = {}) {
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (!res.ok) throw new ApiError(res.status, `${method} ${path} → ${res.status}`);
+  if (!res.ok) throw new ApiError(res.status, `${method} ${path} → ${res.status}`, await errorDetail(res));
   if (res.status === 204) return null;
   return res.json();
 }

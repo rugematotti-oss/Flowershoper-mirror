@@ -23,7 +23,7 @@ export default function Cart() {
       );
       window.location.href = url;
     } catch (err) {
-      setError(err.message || 'Impossible de lancer le paiement. Vérifiez la configuration Stripe.');
+      setError(err.detail || err.message ||'Impossible de lancer le paiement. Vérifiez la configuration Stripe.');
       setLoading(false);
     }
   }
