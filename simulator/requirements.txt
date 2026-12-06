@@ -1,3 +1,5 @@
 # Dépendances du simulateur de trafic (versions épinglées)
 PyYAML==6.0.2
 requests==2.32.3
+jsonschema==4.23.0
+pytest==8.3.4

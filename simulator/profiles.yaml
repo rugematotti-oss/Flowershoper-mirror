@@ -1,33 +1,84 @@
-# Profils de faux villageois rejoués par le simulateur (à aligner avec CONTRACT.md, section User profiles)
-# Chaque session envoyée est marquée « simulated: true » et peut être filtrée dans le back-office.
+# Profils de faux villageois rejoués par le simulateur (alignés sur CONTRACT.md, section 3 « User profiles »)
+# Chaque villageois listé est un vrai villageois de l'historique fourni : ses sessions rejouent ses commandes passées.
+# Un identifiant absent de l'historique (ex. V-1001) simule un nouveau villageois : il parcourt les produits populaires.
+# Toutes les sessions envoyées sont marquées « simulated: true » et filtrables dans le back-office.
+#
+# Probabilités (entre 0 et 1), tirées pour chaque produit de la session :
+#   follows_suggestions   : le produit est ajouté depuis une carte de suggestion
+#   dismisses_suggestions : une carte de suggestion est ignorée avant de prendre le produit au catalogue
+#   uses_search           : le produit est trouvé par la recherche
+# Par session :
+#   redoes_usual_cart     : le villageois refait son panier habituel en une action
+#   actions_per_session   : nombre maximal de produits manipulés
+#   consents              : consentements donnés (un événement sans son consentement n'est jamais envoyé)
 
 profiles:
-  # Tortimer : peu d'étapes, suit les suggestions, ignore facilement
+  # Tortimer : peu d'étapes, suit les suggestions, ignore facilement ce qui ne lui va pas
   - name: tortimer
-    villager_ids: [V-0001]
-    sessions_per_day: 1
+    villager_ids: [V-0001, V-0012]
     actions_per_session: 4
-    follows_suggestions: 0.7
-    dismisses_suggestions: 0.2
-    uses_search: 0.1
-    redoes_usual_cart: 0.6
-
-  # Resetti : pressé, regarde ses suggestions et paie
-  - name: resetti
-    villager_ids: [V-0002]
-    sessions_per_day: 1
-    actions_per_session: 3
-    follows_suggestions: 0.8
-    dismisses_suggestions: 0.1
+    follows_suggestions: 0.6
+    dismisses_suggestions: 0.3
     uses_search: 0.0
+    redoes_usual_cart: 0.3
+    consents: {personalization: true, analytics: true}
+
+  # K.K. : tout au clavier, à l'écrit ; cherche plutôt qu'il ne parcourt, a déclaré des allergies
+  - name: kk
+    villager_ids: [V-0015, V-0026]
+    actions_per_session: 8
+    follows_suggestions: 0.2
+    dismisses_suggestions: 0.2
+    uses_search: 0.7
+    redoes_usual_cart: 0.0
+    consents: {personalization: true, analytics: false}
+
+  # Gulliver : oublie tout, refait son panier habituel
+  - name: gulliver
+    villager_ids: [V-0019, V-0565]
+    actions_per_session: 15
+    follows_suggestions: 0.3
+    dismisses_suggestions: 0.1
+    uses_search: 0.1
     redoes_usual_cart: 0.8
+    consents: {personalization: true, analytics: true}
+
+  # Resetti : pressé, prend ses suggestions et paie, refuse l'analytique
+  - name: resetti
+    villager_ids: [V-0014, V-0016]
+    actions_per_session: 3
+    follows_suggestions: 0.9
+    dismisses_suggestions: 0.0
+    uses_search: 0.0
+    redoes_usual_cart: 0.5
+    consents: {personalization: true, analytics: false}
 
   # Le Villageois : navigue, cherche et compare
   - name: explorer
-    villager_ids: [V-0003, V-0004, V-0005]
-    sessions_per_day: 2
+    villager_ids: [V-0018, V-0023, V-0559]
     actions_per_session: 12
-    follows_suggestions: 0.3
+    follows_suggestions: 0.2
     dismisses_suggestions: 0.3
-    uses_search: 0.7
+    uses_search: 0.5
     redoes_usual_cart: 0.1
+    consents: {personalization: true, analytics: true}
+
+  # Nouveau villageois (cold start) : aucun historique, parcourt les produits populaires
+  - name: newcomer
+    villager_ids: [V-1001]
+    actions_per_session: 5
+    follows_suggestions: 0.4
+    dismisses_suggestions: 0.2
+    uses_search: 0.3
+    redoes_usual_cart: 0.0
+    consents: {personalization: true, analytics: true}
+
+  # Villageois qui refuse la personnalisation : seuls ses événements d'analytique partent
+  - name: private
+    villager_ids: [V-0007]
+    actions_per_session: 5
+    follows_suggestions: 0.3
+    dismisses_suggestions: 0.2
+    uses_search: 0.3
+    redoes_usual_cart: 0.2
+    consents: {personalization: false, analytics: true}
