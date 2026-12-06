@@ -89,6 +89,40 @@ Aucun : le simulateur suit le format v0.1 de `contract/events.schema.json`.
 
 ---
 
+## 03/12/2026 — Définitions de « populaire » et « habituel » (baseline)
+
+**Statut :** proposée, à valider par l'équipe
+
+### Context
+
+Le sujet pose deux questions : un produit est-il populaire parce qu'il a été acheté souvent, ou parce que beaucoup de villageois différents l'ont acheté ? Un produit acheté dix fois l'an dernier est-il plus « habituel » qu'un produit acheté trois fois le mois dernier ? La réponse devait être mesurée maintenant, car cette baseline est le score que « N'oubliez pas… » (P2) et « Choisi pour vous » (P3) doivent battre, et l'API (P3) doit savoir quelle variante servir.
+
+### Positions
+
+- Populaire : « nombre de commandes contenant le produit » (suit la fréquence de rachat) contre « nombre de villageois distincts » (résiste à un seul gros acheteur et donne une raison plus parlante).
+- Habituel : « fréquence seule » (simple, stable) contre « fréquence + récence » (suit les changements d'habitude, mais ajoute un paramètre, la demi-vie).
+- Dans la section 3 de AI_APPROACHES.md, P2 comparait ses modèles à des baselines provisoires (`share_all`, `share_last5`) en attendant celle-ci.
+
+### Decision
+
+- **Populaire = nombre de commandes contenant le produit.** Une ligne compte une fois, quelle que soit la quantité. Résultat : ndcg@5 0,171 contre 0,155. La variante « villageois distincts » reste disponible pour l'affichage.
+- **Habituel = fréquence pondérée par la récence**, avec une demi-vie de 30 jours choisie sur une validation (dernière commande du train cachée), jamais sur le test. Résultat : precision@5 0,786 contre 0,758 pour la fréquence seule.
+- La raison affichée reste un fait vérifiable : « Dans 8 de vos 10 dernières commandes », ou « Vous l'avez déjà acheté 4 fois » si le produit n'est plus dans les 10 dernières.
+
+Proposé par P1, à partir des mesures de `notebooks/02_baseline.ipynb`.
+
+### Impact
+
+- Équipe IA : la baseline officielle est « habituels / récence » (precision@5 0,7858, ndcg@5 0,7940 sans filtre). P2 peut remplacer ses baselines provisoires par celle-ci : son gradient boosting (0,7915) la bat de 0,6 point. P2 peut aussi remplacer sa popularité provisoire du cold start par `fit_popular`. P3 sert `recommend_popular_with_reasons` et `recommend_usual_with_reasons` dans l'API.
+- Équipe Web : « Populaires » est la suggestion non personnalisée, montrée aussi à un villageois qui refuse la personnalisation. Il reste à choisir la raison affichée (« Populaire sur l'île » ou « Acheté par N villageois »).
+- Planning : aucun retard.
+
+### Contract change
+
+Aucune. Les routes `popular` et `usual` de la section 5 de CONTRACT.md ne changent pas.
+
+---
+
 ## 01/12/2026 — Champ allergènes vide traité comme inconnu, donc non sûr
 
 **Statut :** remplacée par l'entrée du 04/12/2026 (règle commune par catégorie)

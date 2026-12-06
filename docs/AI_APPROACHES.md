@@ -63,7 +63,64 @@ Un recommandeur volontairement naïf (les 5 produits les plus achetés de toute 
 
 ## 2. Baseline: trending and usual products
 
-À compléter. Attendu : les variantes comparées (achats vs villageois différents, fréquence vs fréquence + récence) et leurs scores (P1).
+Cette fonction ne demande aucun apprentissage. C'est la **référence** que toutes les autres fonctions doivent battre. Code : `recommenders/popular.py` et `recommenders/usual.py`, avec le filtre commun `safety.py` et les raisons `reasons.py`. Comparaison : `scripts/compare_baseline.py` et `notebooks/02_baseline.ipynb`. Résultats bruts : `reports/baseline_comparison.csv` et `reports/baseline_half_life.csv`.
+
+### Variantes comparées
+
+| Fonction | Variante | Score d'un produit | Raison affichée |
+|---|---|---|---|
+| Populaires sur l'île | `purchases` | nombre de commandes qui contiennent le produit (une ligne compte une fois, quelle que soit la quantité) | « Populaire sur l'île » |
+| Populaires sur l'île | `distinct_villagers` | nombre de villageois différents qui l'ont acheté | « Acheté par 451 villageois » |
+| Vos habituels | `frequency` | nombre de commandes **du villageois** qui contiennent le produit | « Dans 8 de vos 10 dernières commandes » |
+| Vos habituels | `recency` | idem, chaque commande pondérée par 0,5^(âge / 30 jours) ; l'âge est compté depuis la dernière commande du villageois dans le train | idem, ou « Vous l'avez déjà acheté 4 fois » |
+
+Les deux fonctions acceptent une catégorie ou un rayon (`category="Bakery"`) pour la popularité. Toutes les variantes passent par le filtre de sécurité quand le villageois a déclaré des allergies ou des régimes : on prend alors les produits suivants dans le classement.
+
+### Résultats (k = 5, même protocole, 989 villageois)
+
+| Variante | Filtre de sécurité | precision@5 | recall@5 | ndcg@5 | couverture | ms / villageois |
+|---|---|---|---|---|---|---|
+| Populaires / `purchases` | non | 0,1652 | 0,0437 | 0,1711 | 0,0056 | 0,03 |
+| Populaires / `distinct_villagers` | non | 0,1468 | 0,0399 | 0,1550 | 0,0056 | 0,03 |
+| Habituels / `frequency` | non | 0,7575 | 0,2185 | 0,7700 | 0,5681 | 0,28 |
+| Habituels / `recency` | non | **0,7858** | **0,2276** | **0,7940** | 0,5815 | 0,29 |
+| Populaires / `purchases` | oui | 0,1670 | 0,0438 | 0,1736 | 0,0190 | 1,16 |
+| Populaires / `distinct_villagers` | oui | 0,1462 | 0,0394 | 0,1570 | 0,0190 | 1,10 |
+| Habituels / `frequency` | oui | 0,7385 | 0,2120 | 0,7541 | 0,6016 | 1,40 |
+| Habituels / `recency` | oui | **0,7707** | **0,2224** | **0,7815** | 0,6094 | 1,33 |
+
+Avec « filtre = oui », chaque villageois reçoit la liste filtrée selon **ses** allergies et régimes déclarés, comme en production, avec la règle d'équipe du 04/12 sur les champs allergènes vides (DECISIONS.md). La ligne « Populaires / `purchases` / non » est identique au score de référence de la section 1. Les résultats à k = 10 sont dans `reports/baseline_comparison.csv` (habituels / `recency` : precision@10 0,7332, recall@10 0,4128, ndcg@10 0,7636).
+
+### Choix de la demi-vie (validation)
+
+La demi-vie de la variante `recency` est choisie sur une **validation** : la dernière commande du train est cachée. Le test n'est regardé qu'après, pour contrôle.
+
+| Demi-vie (jours) | 7 | 15 | **30** | 60 | 90 | 180 |
+|---|---|---|---|---|---|---|
+| ndcg@5 validation | 0,7616 | 0,7782 | **0,7858** | 0,7857 | 0,7850 | 0,7798 |
+| ndcg@5 test (contrôle) | 0,7735 | 0,7847 | **0,7940** | 0,7904 | 0,7900 | 0,7822 |
+
+**30 jours** donne le meilleur score sur la validation, avec un plateau de 30 à 90 jours. C'est cohérent avec les données : un villageois commande en moyenne tous les 11,5 jours, donc 30 jours représentent environ ses 3 dernières commandes.
+
+### Lecture
+
+- **Les habituels écrasent les populaires** (precision@5 0,786 contre 0,165) : en épicerie, on rachète les mêmes produits. C'est pour cela que cette fonction est la baseline.
+- **La récence améliore la fréquence seule** de +2,8 points de precision@5 : ce qu'un villageois achète en ce moment compte plus que ce qu'il achetait il y a six mois.
+- **Pour la popularité, le nombre d'achats est meilleur que le nombre de villageois distincts** pour prédire la commande suivante (ndcg@5 0,171 contre 0,155). La popularité utile suit la fréquence de rachat.
+- **Le filtre de sécurité coûte 1,5 point** de precision@5 aux habituels. Il retire des aliments que les villageois allergiques achètent vraiment, mais dont le champ allergènes est vide, donc inconnu ; les produits d'entretien, d'hygiène et pour animaux restent proposés (règle d'équipe du 04/12, DECISIONS.md). C'est le prix de la règle du sujet ; il est assumé. Pour la popularité, le filtre n'a aucun coût, car la même liste ne convenait pas à tout le monde.
+- **Couverture** : la popularité propose presque la même liste à tout le monde (5 produits sans filtre, environ 2 % du catalogue avec). Les habituels sont propres à chaque villageois (environ 58 %).
+- **Performance** : aucune phase d'entraînement (calcul des scores en moins d'une seconde) et moins de 1,5 ms par villageois, filtre compris. Le filtre de la popularité ne vérifie que le haut du classement, par paquets de 50 : un appel pour un villageois allergique est passé de 81 ms à 5,7 ms, avec le même résultat.
+
+### Choix
+
+- **« Vos habituels » : fréquence + récence (30 jours).** C'est la meilleure variante, et c'est **la baseline que les autres fonctions doivent battre** : precision@5 0,7858 et ndcg@5 0,7940 sans filtre. Elle est plus forte que les baselines provisoires de la section 3 (« récente », 0,7715).
+- **« Populaires sur l'île » : nombre d'achats** pour le classement. La variante « villageois distincts » reste disponible pour l'affichage (`by="distinct_villagers"`), car sa raison (« Acheté par 451 villageois ») est plus parlante. Le choix d'affichage est à faire avec l'équipe Web.
+
+### Limites
+
+- Les mesures portent sur une seule commande de test par villageois, sans plusieurs tirages : des écarts de moins d'un point ne sont pas significatifs. C'est le cas de 30 contre 60 ou 90 jours.
+- La popularité est calculée sur toute l'île et toute l'année, sans saisonnalité ni contexte : c'est une piste d'amélioration simple.
+- Le coût du filtre dépend de la règle sur les champs allergènes vides, fixée en équipe le 04/12 : avec l'ancienne règle stricte sur toutes les catégories, il était de 1,6 point (precision@5 0,7697).
 
 ## 3. Buy it again
 
@@ -243,7 +300,7 @@ Lignes complétées pour « Buy it again » et « Cold start » ; les autres res
 
 | Fonction | Approche retenue | Résultat clé | Justification |
 |---|---|---|---|
-| Trending and usual products | À compléter | | |
+| Trending and usual products | Habituels : fréquence + récence (demi-vie 30 jours) ; populaires : nombre d'achats | Habituels : precision@5 0,7858, ndcg@5 0,7940 (0,7707 / 0,7815 avec filtre) ; populaires : precision@5 0,1652 | Meilleure variante sur le même protocole ; demi-vie choisie sur validation ; aucun entraînement, moins de 1,5 ms par villageois |
 | Buy it again | Gradient boosting, seuil de confiance 0,7 | precision@5 0,7939 contre 0,7804 pour la baseline « récente » | Bat les baselines (gain modeste) ; qualité équivalente à la forêt, entraînement 3 à 3,5 fois plus rapide ; modèle de 718 Ko |
 | Similar products | À compléter | | |
 | Recommended for you | À compléter | | |
