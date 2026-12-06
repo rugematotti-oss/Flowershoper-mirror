@@ -3,6 +3,15 @@ import Stripe from 'stripe';
 import { config } from '../config.js';
 import { emit } from '../realtime/socket.js';
 
+export const CHECKOUT_UNAVAILABLE =
+  'Paiement indisponible : clé Stripe de test non configurée (STRIPE_SECRET_KEY dans .env).';
+
+// clé absente ou encore la valeur d'exemple de .env.example
+export function hasStripeKey(key) {
+  const value = (key ?? '').trim();
+  return value !== '' && value !== 'sk_test_...';
+}
+
 export function webhookRouter(db) {
   const router = Router();
 
@@ -58,8 +67,8 @@ export function paymentsRouter(db) {
   const router = Router();
 
   router.post('/api/payments/checkout', async (req, res) => {
-    if (!config.stripeSecretKey) {
-      return res.status(503).json({ error: 'Stripe non configuré — ajoutez STRIPE_SECRET_KEY dans .env' });
+    if (!hasStripeKey(config.stripeSecretKey)) {
+      return res.status(503).json({ error: CHECKOUT_UNAVAILABLE });
     }
     const stripe = new Stripe(config.stripeSecretKey);
     const { lines = [], villagerId } = req.body ?? {};
