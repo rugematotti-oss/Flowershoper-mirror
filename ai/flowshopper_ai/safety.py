@@ -8,6 +8,9 @@ LIST_SEP = "|"
 # Les régimes ne s'appliquent qu'à ce qui se mange ou se boit (même choix que le cold start)
 DIET_CATEGORIES = {"Food", "Beverages"}
 
+# Catégories non comestibles : un champ allergènes vide veut dire « ne s'applique pas » (règle d'équipe du 04/12)
+NON_EDIBLE_CATEGORIES = {"Household", "Personal Care", "Pet"}
+
 # Labels acceptés pour chaque régime déclaré
 DIET_LABELS = {
     "vegan": {"vegan"},
@@ -36,9 +39,10 @@ def exclusion_reason(product: pd.Series, declared_allergens, declared_diets) -> 
     diets = _as_set(declared_diets)
     product_allergens = _as_set(product.get("allergens"))
 
-    # Allergènes : un allergène déclaré exclut, un champ vide est inconnu donc non sûr
+    # Allergènes : un allergène déclaré exclut ; un champ vide est inconnu donc non sûr,
+    # sauf pour les catégories non comestibles où il ne s'applique pas
     if allergens:
-        if not product_allergens:
+        if not product_allergens and product.get("category") not in NON_EDIBLE_CATEGORIES:
             return UNKNOWN_ALLERGENS
         if allergens & product_allergens:
             return DECLARED_ALLERGEN
@@ -58,7 +62,8 @@ def exclusion_reason(product: pd.Series, declared_allergens, declared_diets) -> 
 def is_safe(product: pd.Series, declared_allergens, declared_diets) -> bool:
     """Vrai seulement si le produit ne contient aucun allergène déclaré et respecte les régimes.
 
-    Un champ allergène inconnu n'est jamais considéré comme sûr.
+    Un champ allergène vide d'un produit comestible (Food, Beverages, Baby...) est inconnu, donc jamais sûr ;
+    pour Household, Personal Care et Pet, il ne s'applique pas.
     """
     return exclusion_reason(product, declared_allergens, declared_diets) is None
 
