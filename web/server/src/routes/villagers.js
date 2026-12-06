@@ -1,15 +1,15 @@
 import { Router } from 'express';
+import { getVillagerName } from '../db/villager-names.js';
 
 export function villagersRouter(db) {
   const router = Router();
 
   router.get('/api/villagers', (req, res) => {
     const rows = db.prepare('SELECT id FROM villagers ORDER BY id').all();
-    const items = rows.map((r) => ({
-      id: r.id,
-      name: r.id,
-      species: '',
-    }));
+    const items = rows.map((r) => {
+      const { name, species } = getVillagerName(r.id);
+      return { id: r.id, name, species };
+    });
     res.json(items);
   });
 
