@@ -100,6 +100,14 @@ describe('format du contrat', () => {
     expect(JSON.parse(sessionStorage.getItem('fs.events.pending'))).toHaveLength(1);
   });
 
+  it('abandonne un lot refusé par le serveur (4xx)', async () => {
+    mockFetch({ 'POST /api/events': undefined });
+    setConsent({ personalization: true, analytics: true });
+    track('feature_used', { feature_name: 'search' });
+    await flush();
+    expect(sessionStorage.getItem('fs.events.pending')).toBeNull();
+  });
+
   it('utilise sendBeacon à la fermeture de la page', async () => {
     const sendBeacon = vi.fn(() => true);
     vi.stubGlobal('navigator', { ...navigator, sendBeacon });

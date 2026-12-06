@@ -10,6 +10,7 @@ import { backofficeRouter } from './routes/backoffice.js';
 import { mydataRouter } from './routes/mydata.js';
 import { webhookRouter, paymentsRouter } from './payments/stripe.js';
 import { ensureDatabase } from './db/import-csv.js';
+import { loadEventValidators } from './events/validate.js';
 import { config } from './config.js';
 
 let _db;
@@ -34,7 +35,11 @@ export function createApp({ clientOrigin } = {}) {
   app.use(villagersRouter(db));
   app.use(sessionRouter(db));
   app.use(recommendationsRouter(db, config));
-  app.use(eventsRouter(db));
+  app.use(eventsRouter(db, {
+    validators: loadEventValidators(config.contractDir),
+    aiApiUrl: config.aiApiUrl,
+    aiEventsTimeoutMs: config.aiEventsTimeoutMs,
+  }));
   app.use(backofficeRouter(db));
   app.use(mydataRouter(db));
   app.use(paymentsRouter(db));

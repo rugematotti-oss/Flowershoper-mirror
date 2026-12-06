@@ -51,9 +51,14 @@ Les événements sont accumulés côté client et envoyés **par lots** :
 - En cas d'échec (réseau, serveur indisponible) : le lot est conservé dans `sessionStorage` et renvoyé à la prochaine ouverture de page.
 
 Côté serveur, la route `POST /api/events` :
-1. Valide que `events` est un tableau
-2. Insère chaque événement dans `tracked_events` (INSERT OR IGNORE sur `event_id` pour l'idempotence)
-3. Émet `backoffice:events` via Socket.IO avec le compte `{accepted, rejected, failed}`
+1. Valide le lot contre [`contract/events.schema.json`](../contract/events.schema.json) (ajv, JSON Schema 2020-12) : une enveloppe hors contrat (pas de tableau `events`, 0 ou plus de 50 éléments, clé en trop) est refusée en bloc (422) ; ensuite chaque événement est validé seul, et un événement invalide est rejeté sans bloquer les autres
+2. Vérifie le consentement : le schéma impose le consentement de chaque type (`personalization` pour les comportements, `analytics` pour `feature_used`). Le choix du villageois reste dans son navigateur, qui ne construit pas les événements non consentis ; le serveur garantit qu'un événement porte le bon consentement et ne transmet à l'IA que les événements `personalization`
+3. Insère les événements valides dans `tracked_events` (INSERT OR IGNORE sur `event_id` : un doublon n'est ni restocké ni retransmis)
+4. Émet `backoffice:events` via Socket.IO avec le compte `{accepted, rejected, failed}`
+5. Répond `202 {accepted, rejected}` (avec `errors` par index s'il y a des rejets), ou `422` si aucun événement n'est conforme
+6. Transmet en asynchrone les nouveaux événements `personalization` à l'API IA (`POST /events`, délai max `AI_EVENTS_TIMEOUT_MS`, 3 s par défaut) ; statut `forwarded` en cas de succès, `failed` sinon
+
+Côté navigateur, un lot refusé (4xx) est abandonné ; un lot non envoyé (réseau, 5xx) est gardé pour un nouvel essai.
 
 ## 4. Failure behavior
 
@@ -61,7 +66,7 @@ Côté serveur, la route `POST /api/events` :
 |---|---|
 | **Réseau indisponible** | Le lot est conservé dans `sessionStorage` ; aucune erreur visible pour le villageois ; renvoi à la prochaine page |
 | **Serveur Web indisponible** | Même comportement que réseau indisponible ; la boutique continue de fonctionner normalement |
-| **API IA indisponible** | Côté serveur : le forward vers `POST /events` de l'IA est fait de façon asynchrone ; en cas d'erreur, l'événement reste dans `tracked_events` mais n'atteint pas l'IA |
+| **API IA indisponible** | Côté serveur : le forward vers `POST /events` de l'IA est fait de façon asynchrone ; en cas d'erreur, l'événement reste dans `tracked_events` avec le statut `failed` et n'atteint pas l'IA (pas de renvoi automatique) |
 | **Villageois sans consentement** | Les événements dont le `consent` n'est pas accordé ne sont jamais construits côté client ; la lib `events.js` retourne `false` immédiatement |
 | **Événement reçu deux fois** | `INSERT OR IGNORE` sur `event_id` (UUID) garantit l'idempotence |
 

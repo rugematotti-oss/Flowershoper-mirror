@@ -28,7 +28,10 @@ services:
 
   # Serveur Web (Express + Socket.IO + SQLite)
   server:
-    build: ./web/server
+    # Contexte racine : l'image embarque contract/events.schema.json
+    build:
+      context: .
+      dockerfile: web/server/Dockerfile
     env_file:
       - path: .env
         required: false
