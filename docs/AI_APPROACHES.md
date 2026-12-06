@@ -39,7 +39,7 @@ La fonction `evaluate(recommend, train, test, k, catalog_size)` applique le mêm
 
 Quand plusieurs produits ont exactement le même score (cas fréquent : des produits aux variables identiques), l'ordre entre eux doit être fixé, sinon le résultat dépend de l'ordre des lignes. Pour « N'oubliez pas… », les égalités sont départagées par `rank_candidates` : récence (`share_last5`), nombre d'achats, puis identifiant produit. Pour les baselines, elles le sont par l'identifiant produit. Un test automatisé (`tests/test_buy_again.py`) vérifie que le classement ne dépend plus de l'ordre des lignes.
 
-Deux mesures motivent cette règle : avec la même régression logistique et les mêmes données, la precision@5 variait de 0,7767 à 0,7784 selon l'ordre des lignes ; et la baseline « récente » est passée de 0,7715 à 0,7804 en changeant seulement la règle de départage. Cela donne un ordre de grandeur de l'incertitude : un écart d'environ un point entre deux approches ne doit pas être interprété comme une différence établie.
+Deux mesures motivent cette règle : avec la même régression logistique et les mêmes données, la precision@5 variait de 0,7767 à 0,7784 selon l'ordre des lignes ; et une baseline locale (classement par `share_last5`) est passée de 0,7715 à 0,7804 en changeant seulement la règle de départage. Cela donne un ordre de grandeur de l'incertitude : un écart d'environ un point entre deux approches ne doit pas être interprété comme une différence établie.
 
 ### Valeur de k
 
@@ -161,13 +161,13 @@ Aucune variable ne décrit la santé du villageois : seuls ses achats passés so
 
 | Approche | Détail |
 |---|---|
-| Baseline « fréquence » | classe les produits déjà achetés par `share_all` |
-| Baseline « récente » | classe par `share_last5` |
+| Baseline « usuels », fréquence | `usual.py`, `fit_usual(train, "frequency")` : nombre de commandes contenant le produit |
+| Baseline « usuels », récence | `usual.py`, `fit_usual(train, "recency")` : une commande compte moins quand elle est ancienne (demi-vie de 30 jours) |
 | Régression logistique | variables standardisées |
 | Random forest | 100 arbres, profondeur 12, 50 échantillons minimum par feuille, 30 % des lignes par arbre |
 | Gradient boosting | `HistGradientBoostingClassifier`, 200 itérations, taux d'apprentissage 0,1, profondeur 6 |
 
-Les baselines de cette comparaison sont **provisoires** : ce sont des classements par une seule variable, en attendant la baseline « usuels » du module `popular` / `usual` (fréquence + récence). Leurs égalités sont départagées par l'identifiant produit.
+Les baselines sont celles du module partagé `usual.py`, calculées sur `train` uniquement ; leurs égalités sont départagées par l'identifiant produit. Contrôle croisé : la variante « fréquence » donne exactement les mêmes scores qu'un classement local par `share_all` (0,7575 / 0,2185 / 0,7700), ce qui confirme que les deux implémentations sont cohérentes.
 
 Gestion du déséquilibre : pas d'accuracy ; les approches sont comparées avec les mêmes métriques de classement que le reste du projet. Aucun `class_weight` n'est utilisé, pour que les probabilités restent interprétables et que le seuil de confiance ait un sens.
 
@@ -175,15 +175,26 @@ Gestion du déséquilibre : pas d'accuracy ; les approches sont comparées avec 
 
 | Approche | precision@5 | recall@5 | ndcg@5 | couverture | entraînement |
 |---|---|---|---|---|---|
-| Baseline fréquence | 0,7575 | 0,2185 | 0,7700 | 0,5681 | |
-| Baseline récente | 0,7804 | 0,2245 | 0,7898 | 0,5123 | |
+| Baseline « usuels », fréquence | 0,7575 | 0,2185 | 0,7700 | 0,5681 | |
+| Baseline « usuels », récence | 0,7858 | 0,2276 | 0,7940 | 0,5815 | |
 | Régression logistique | 0,7826 | 0,2262 | 0,7899 | 0,5770 | 1,8 s |
 | Random forest | **0,7951** | **0,2354** | **0,8018** | 0,6038 | 13,1 s |
 | Gradient boosting | 0,7939 | 0,2347 | 0,7996 | 0,6060 | 3,8 s |
 
-La forêt aléatoire et le gradient boosting battent les deux baselines : environ 1,4 à 1,5 point de precision@5 de plus que la meilleure (la baseline « récente »). La régression logistique est à égalité avec la baseline « récente » (+0,2 point de precision@5, ndcg@5 identique) : elle ne la bat pas de façon mesurable. Le sujet demande que le classifieur batte la baseline « usuels » : c'est le cas pour les deux modèles à arbres, avec un gain modeste. La baseline est forte parce que 88 % des achats sont des rachats : un simple classement par habitude fait déjà l'essentiel.
+La forêt aléatoire et le gradient boosting battent les deux baselines « usuels », mais de peu : environ 0,9 et 0,8 point de precision@5 de plus que la meilleure (la variante « récence », 0,7858), et 0,8 et 0,6 point de ndcg@5. La régression logistique ne bat pas la baseline « usuels » en récence : elle est 0,3 point en dessous en precision@5 et 0,4 point en ndcg@5 (elle ne bat que la variante « fréquence »). Le sujet demande que le classifieur batte la baseline « usuels » : c'est le cas en moyenne pour les deux modèles à arbres, de façon marginale (voir le test de significativité ci-dessous). La baseline est forte parce que 88 % des achats sont des rachats : un simple classement par habitude fait déjà l'essentiel.
 
-Ce gain est du même ordre que l'effet de la règle de départage des égalités (section 1) : la baseline « récente » passe de 0,7715 à 0,7804 selon la façon dont ses égalités sont départagées. Un écart d'environ un point doit donc être lu avec prudence.
+Ces écarts sont inférieurs à un point, du même ordre que la sensibilité aux égalités de score (section 1 : un classement local passe de 0,7715 à 0,7804 selon la règle de départage). Pour savoir s'ils sont réels, `scripts/significance_buy_again.py` calcule un bootstrap apparié sur les 989 villageois (2000 rééchantillonnages, mêmes villageois tirés pour toutes les comparaisons) :
+
+| Comparaison (precision@5) | Écart moyen | Intervalle à 95 % |
+|---|---|---|
+| Gradient boosting contre « usuels » (récence) | +0,0081 | [−0,0008 ; +0,0172] |
+| Random forest contre « usuels » (récence) | +0,0093 | [+0,0004 ; +0,0188] |
+| Régression logistique contre « usuels » (récence) | −0,0032 | [−0,0087 ; +0,0020] |
+| Gradient boosting contre random forest | −0,0012 | [−0,0065 ; +0,0044] |
+
+Seul l'écart de la forêt aléatoire exclut zéro, et de justesse (borne basse à +0,0004). L'écart du gradient boosting, le modèle retenu, contient zéro : son avantage sur la baseline « usuels » n'est pas établi. La régression logistique n'est pas distinguable de la baseline, ni le gradient boosting de la forêt. Cette mesure ne prend en compte que le hasard de l'échantillon de villageois : elle ignore la sensibilité aux égalités de score, la coupure train / test unique et la comparaison de trois modèles sur le même jeu de test.
+
+Conclusion honnête : le gradient boosting fait mieux en moyenne que la baseline « usuels » (+0,8 point de precision@5), mais nous ne pouvons pas affirmer qu'il la bat de façon établie.
 
 La couverture n'a pas de sens pour cette fonction (on ne recommande que des produits déjà achetés) ; elle est donnée à titre indicatif.
 
@@ -209,15 +220,14 @@ La précision monte quand le seuil monte et les résultats de validation et de t
 | Critère | Random forest | Gradient boosting |
 |---|---|---|
 | precision@5 / ndcg@5 | 0,7951 / 0,8018 | 0,7939 / 0,7996 |
-| Entraînement | 13,1 s | 3,8 s (3 à 3,5 fois plus rapide selon les exécutions) |
+| Entraînement | 13,1 s | 3,8 s (environ 3 fois plus rapide ; 2,7 à 3,5 fois selon les exécutions) |
 
-L'écart de qualité est négligeable (0,001 de precision@5) et n'a pas été mesuré sur plusieurs tirages : nous ne concluons pas que l'un est meilleur. Nous retenons le **gradient boosting** pour son entraînement plus rapide. Le modèle sauvegardé (`ai/models/buy_again.joblib`) pèse 718 Ko.
+L'écart de qualité est négligeable (0,001 de precision@5, intervalle à 95 % de −0,65 à +0,44 point) : aucune différence n'est établie entre les deux. Nous retenons le **gradient boosting** pour son entraînement plus rapide. Le modèle sauvegardé (`ai/models/buy_again.joblib`) pèse 718 Ko.
 
 ### Limites
 
-- Baselines provisoires, à refaire avec celle du module `popular` / `usual`.
 - Un seul découpage train / test pour la comparaison des modèles ; pas de plusieurs tirages.
-- La régression logistique ne bat pas de façon mesurable la baseline « récente » ; le gain des modèles à arbres (environ 1,4 point) est du même ordre que la sensibilité aux égalités de score.
+- La régression logistique ne bat pas la baseline « usuels » en récence (0,3 point en dessous, écart non significatif) ; le gain des modèles à arbres (moins d'un point) est établi de justesse pour la forêt et pas pour le gradient boosting.
 - Hyperparamètres non optimisés (valeurs raisonnables par défaut).
 - Aucune sécurité allergènes dans cette fonction : le filtre commun (`safety.py`) doit être appliqué après le modèle, dans l'API.
 
@@ -243,30 +253,31 @@ Un nouveau villageois n'a pas d'historique : « N'oubliez pas… » n'a rien à 
 
 ### Préférences déclarées (`recommend_cold_start`)
 
-Dans les données : 596 villageois sur 1000 ont des catégories favorites, 104 un régime, 137 un allergène déclaré. Pour les autres, le cold start repose sur la seule popularité.
+Dans les données : 596 villageois sur 1000 ont des catégories favorites, 104 un régime, 137 un allergène déclaré. 311 villageois n'ont aucune préférence déclarée : pour eux, le cold start repose sur la seule popularité.
 
-Règles, appliquées dans cet ordre :
+La sécurité n'a aucune règle locale : elle est appliquée par le filtre commun `safety.filter_safe`, qui restreint d'abord les candidats ; le classement ne voit ensuite que des produits sûrs. Règles :
 
-1. **Allergène déclaré : jamais recommandé**, quel que soit le score ni la catégorie favorite (testé).
-2. **Régimes déclarés** : le produit doit porter tous les labels demandés. Un produit `vegan` est aussi considéré comme `vegetarian`. Les régimes ne s'appliquent qu'à l'alimentaire (catégories `Food` et `Beverages`).
-3. **Classement** : les produits des catégories favorites d'abord, puis par popularité (nombre de villageois différents ayant acheté le produit).
+1. **Allergène déclaré : jamais recommandé**, quelle que soit la catégorie et quel que soit le score (testé).
+2. **Champ allergènes vide** (règle d'équipe du 04/12, `DECISIONS.md`) : pour un villageois qui a déclaré une allergie, un champ vide signifie « inconnu », donc exclu, en `Food`, `Beverages` et `Baby`, et « ne s'applique pas », donc autorisé, en `Household`, `Personal Care` et `Pet`. Cette règle ne concerne pas un villageois sans allergie déclarée.
+3. **Régimes déclarés** : le produit doit porter le label du régime (un produit `vegan` convient aussi à un régime `vegetarian` ; `gluten_free` exige aussi l'absence de gluten dans les allergènes). Les régimes ne s'appliquent qu'à `Food` et `Beverages`.
+4. **Classement** : les produits des catégories favorites d'abord, puis la popularité (nombre de villageois différents ayant acheté le produit, `popular.fit_popular`), les égalités étant départagées par l'identifiant produit.
 
-Un test vérifie que toute information non déclarée dans le dictionnaire de préférences est ignorée.
+Un test vérifie que toute information non déclarée dans le dictionnaire de préférences est ignorée, et un autre que la règle des champs vides s'applique par catégorie.
 
 ### Protocole d'évaluation du cold start
 
-Les nouveaux villageois sont simulés avec `hide_history` : pour un échantillon de villageois, on ne garde que leurs `n` premières commandes. 200 villageois sont tirés au hasard parmi les villageois évalués, avec 5 tirages différents (graines 42 à 46). La popularité et le modèle « N'oubliez pas… » sont construits **sans ces villageois**. La cible est toujours la même (la dernière commande), seule la quantité d'historique change : les points de la courbe sont comparables.
+Les nouveaux villageois sont simulés avec `hide_history` : pour un échantillon de villageois, on ne garde que leurs `n` premières commandes. 200 villageois sont tirés au hasard parmi les villageois évalués, avec 5 tirages différents (graines 42 à 46). La popularité et le modèle « N'oubliez pas… » sont construits **sans ces villageois**. La cible est toujours la même (la dernière commande), seule la quantité d'historique change : les points de la courbe sont comparables. La sécurité de toutes les listes (y compris les approches « popularité » et « habitudes ») est appliquée par `safety.filter_safe`, pour que les comparaisons se fassent à règle égale.
 
 ### Résultats : precision@5, moyenne de 5 tirages
 
 | n commandes | Popularité globale | Préférences déclarées | Habitudes + préférences | N'oubliez pas (sans seuil) | Pipeline seuil 0,3 | Pipeline seuil 0,5 | Pipeline seuil 0,7 |
 |---|---|---|---|---|---|---|---|
-| 0 | 0,143 | 0,163 | 0,163 | 0,163 | 0,163 | 0,163 | 0,163 |
-| 1 | 0,143 | 0,163 | 0,420 | 0,420 | 0,420 | 0,420 | 0,420 |
-| 2 | 0,143 | 0,163 | 0,463 | **0,530** | 0,530 | 0,474 | 0,464 |
-| 3 | 0,143 | 0,163 | 0,530 | 0,557 | 0,557 | 0,557 | 0,541 |
-| 5 | 0,143 | 0,163 | 0,569 | 0,580 | 0,580 | 0,578 | 0,576 |
-| 10 | 0,143 | 0,163 | 0,623 | 0,620 | 0,620 | 0,617 | 0,617 |
+| 0 | 0,142 | 0,156 | 0,156 | 0,156 | 0,156 | 0,156 | 0,156 |
+| 1 | 0,142 | 0,156 | 0,399 | 0,399 | 0,399 | 0,399 | 0,399 |
+| 2 | 0,142 | 0,156 | 0,456 | **0,519** | 0,519 | 0,470 | 0,457 |
+| 3 | 0,142 | 0,156 | 0,522 | 0,549 | 0,549 | 0,549 | 0,533 |
+| 5 | 0,142 | 0,156 | 0,562 | 0,571 | 0,572 | 0,569 | 0,568 |
+| 10 | 0,142 | 0,156 | 0,609 | 0,608 | 0,608 | 0,605 | 0,604 |
 
 Les approches « pipeline » prennent les produits au-dessus du seuil de confiance du modèle, puis complètent avec les habitudes, puis avec les préférences.
 
@@ -274,12 +285,13 @@ L'écart-type de precision@5 entre les tirages est d'environ 0,009 à 0,024 selo
 
 ### Lecture
 
-- **n = 0** : les préférences déclarées font un peu mieux que la popularité seule (0,163 contre 0,143). L'écart est du même ordre que l'écart-type : léger gain, à confirmer avec plus de tirages.
-- **n = 1** : les habitudes et le classifieur donnent le même résultat (0,420). Avec une seule commande, le classifieur ne fait pas mieux qu'un simple classement par fréquence.
-- **n = 2** : le classifieur est nettement devant les habitudes (0,530 contre 0,463, soit 6,7 points pour un écart-type de 0,012 à 0,018). C'est l'écart le mieux établi de la courbe.
-- **n = 3** : le classifieur est devant de 2,7 points (0,557 contre 0,530) pour un écart-type d'environ 0,02 : indicatif, non concluant.
-- **n ≥ 5** : les écarts sont d'environ un point (0,580 contre 0,569 à n = 5) et s'inversent à n = 10 (0,620 contre 0,623) : dans le bruit, nous ne concluons rien.
-- **Seuil de confiance** : à n = 2, les seuils 0,5 et 0,7 coûtent environ 5,6 et 6,6 points par rapport à l'absence de seuil (0,474 et 0,464 contre 0,530) ; à n = 3, le seuil 0,7 coûte 1,6 point (0,541 contre 0,557). Le modèle, entraîné surtout sur de longs historiques, semble sous-estimer sa confiance avec peu de commandes et se tait, alors que les habitudes qui complètent la liste sont moins bonnes. Cette mesure complète toujours la liste, donc elle ne récompense pas le silence : l'intérêt du seuil se voit dans l'interface, où « N'oubliez pas… » ne s'affiche que si le modèle est sûr.
+- **n = 0** : les préférences déclarées font un peu mieux que la popularité seule (0,156 contre 0,142). L'écart est du même ordre que l'écart-type (0,009 et 0,014) : léger gain, à confirmer avec plus de tirages.
+- **n = 1** : les habitudes et le classifieur donnent le même résultat (0,399). Avec une seule commande, le classifieur ne fait pas mieux qu'un simple classement par fréquence.
+- **n = 2** : le classifieur est nettement devant les habitudes (0,519 contre 0,456, soit 6,3 points pour un écart-type de 0,016 à 0,019). C'est l'écart le mieux établi de la courbe.
+- **n = 3** : le classifieur est devant de 2,7 points (0,549 contre 0,522) pour un écart-type d'environ 0,02 : indicatif, non concluant.
+- **n ≥ 5** : les écarts sont inférieurs à un point (0,571 contre 0,562 à n = 5, 0,608 contre 0,609 à n = 10) : dans le bruit, nous ne concluons rien.
+- **Seuil de confiance** : à n = 2, les seuils 0,5 et 0,7 coûtent environ 4,9 et 6,2 points par rapport à l'absence de seuil (0,470 et 0,457 contre 0,519) ; à n = 3, le seuil 0,7 coûte 1,6 point (0,533 contre 0,549). Le modèle, entraîné surtout sur de longs historiques, semble sous-estimer sa confiance avec peu de commandes et se tait, alors que les habitudes qui complètent la liste sont moins bonnes. Cette mesure complète toujours la liste, donc elle ne récompense pas le silence : l'intérêt du seuil se voit dans l'interface, où « N'oubliez pas… » ne s'affiche que si le modèle est sûr.
+- **Effet de la règle d'équipe sur les champs vides** : par rapport à une exécution précédente qui traitait un champ vide comme « aucun allergène », les scores ont baissé d'environ un à deux points (par exemple 0,163 vers 0,156 à n = 0, 0,420 vers 0,399 à n = 1), très probablement parce que les villageois allergiques ne voient plus les aliments au champ vide (cause non isolée : la popularité et le filtre ont été remplacés en même temps par ceux des modules partagés). Les conclusions ci-dessus ne changent pas.
 
 ### Choix
 
@@ -287,8 +299,8 @@ Seuils de bascule : **1 commande** (habitudes) et **2 commandes** (« N'oubliez 
 
 ### Limites
 
-- La popularité et le filtre allergènes utilisés ici sont des versions locales provisoires : à remplacer par le module `popular` et par `safety.py`, pour n'avoir qu'une seule règle de sécurité dans le projet.
-- Un champ `allergens` vide dans le catalogue est traité comme « aucun allergène ». Cette interprétation a été contrôlée en cherchant dans les noms de produits des aliments contenant normalement un allergène (aucun cas trouvé), mais elle ne repose pas sur une source officielle. Le sujet exige qu'un allergène inconnu ne soit jamais considéré comme sûr : la règle doit être confirmée et appliquée de la même façon dans `safety.py`.
+- La popularité (`popular.fit_popular`) et la sécurité (`safety.filter_safe`) viennent des modules partagés : il n'y a plus de règle locale.
+- La règle d'équipe sur les champs allergènes vides (inconnu pour l'alimentaire, sans objet pour le reste) est une décision d'équipe, pas une information du catalogue : un villageois allergique ne reçoit aucun aliment au champ vide, ce qui réduit ses candidats.
 - « Recommended for you » n'est pas encore dans la stratégie `history` ; la courbe est à refaire une fois branché.
 - 200 villageois par tirage : les écarts d'environ un point ne sont pas fiables.
 - Le seuil de confiance unique (0,7) a été choisi sur des historiques longs ; pour 2 à 3 commandes, il coûte de la précision dans cette mesure. Un seuil plus bas pour les petits historiques est une piste, non implémentée.
@@ -296,15 +308,15 @@ Seuils de bascule : **1 commande** (habitudes) et **2 commandes** (« N'oubliez 
 
 ## 7. Summary and choices
 
-Lignes complétées pour « Buy it again » et « Cold start » ; les autres restent à compléter.
+Lignes complétées pour « Trending and usual products », « Buy it again » et « Cold start » ; les autres restent à compléter.
 
 | Fonction | Approche retenue | Résultat clé | Justification |
 |---|---|---|---|
 | Trending and usual products | Habituels : fréquence + récence (demi-vie 30 jours) ; populaires : nombre d'achats | Habituels : precision@5 0,7858, ndcg@5 0,7940 (0,7707 / 0,7815 avec filtre) ; populaires : precision@5 0,1652 | Meilleure variante sur le même protocole ; demi-vie choisie sur validation ; aucun entraînement, moins de 1,5 ms par villageois |
-| Buy it again | Gradient boosting, seuil de confiance 0,7 | precision@5 0,7939 contre 0,7804 pour la baseline « récente » | Bat les baselines (gain modeste) ; qualité équivalente à la forêt, entraînement 3 à 3,5 fois plus rapide ; modèle de 718 Ko |
+| Buy it again | Gradient boosting, seuil de confiance 0,7 | precision@5 0,7939 contre 0,7858 pour la baseline « usuels » (récence) | Meilleur en moyenne que la baseline (+0,8 point), écart non établi statistiquement (l'intervalle à 95 % contient 0) ; qualité équivalente à la forêt, entraînement environ 3 fois plus rapide ; modèle de 718 Ko |
 | Similar products | À compléter | | |
 | Recommended for you | À compléter | | |
-| Cold start | Préférences déclarées (0 commande), habitudes (1), « N'oubliez pas… » (2 ou plus) | precision@5 de 0,163 sans commande à environ 0,62 avec 10 commandes | Seuils de bascule déduits de la courbe ; seules les préférences déclarées sont utilisées |
+| Cold start | Préférences déclarées (0 commande), habitudes (1), « N'oubliez pas… » (2 ou plus) | precision@5 de 0,156 sans commande à environ 0,61 avec 10 commandes | Seuils de bascule déduits de la courbe ; seules les préférences déclarées sont utilisées |
 
 ## 8. Performance
 

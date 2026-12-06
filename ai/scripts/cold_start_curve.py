@@ -8,7 +8,9 @@ import pandas as pd
 from flowshopper_ai.data import hide_history, load_catalog, load_orders, load_users, temporal_split
 from flowshopper_ai.evaluation import evaluate
 from flowshopper_ai.recommenders import buy_again as ba
-from flowshopper_ai.recommenders.cold_start import popularity_scores, recommend_cold_start
+from flowshopper_ai.recommenders.cold_start import recommend_cold_start
+from flowshopper_ai.recommenders.popular import DISTINCT_VILLAGERS, fit_popular
+from flowshopper_ai.safety import filter_safe
 
 K = 5
 N_ORDERS = [0, 1, 2, 3, 5, 10]
@@ -21,7 +23,27 @@ catalog = load_catalog()
 users = load_users().set_index("user_id")
 train, test = temporal_split(orders)
 eval_users = sorted(test["user_id"].unique())
-allergens_of = dict(zip(catalog["id"], catalog["allergens"]))
+all_ids = catalog["id"].tolist()
+
+_safe_cache = {}
+
+
+def safe_ids(user_id):
+    """Produits sûrs pour ce villageois selon safety.filter_safe (None = tout est sûr)."""
+    if user_id not in _safe_cache:
+        allergens = users.loc[user_id, "declared_allergens"]
+        diets = users.loc[user_id, "declared_diets"]
+        if allergens or diets:
+            _safe_cache[user_id] = set(filter_safe(all_ids, catalog, allergens, diets))
+        else:
+            _safe_cache[user_id] = None
+    return _safe_cache[user_id]
+
+
+def safe(user_id, recs):
+    """Même règle de sécurité (celle de safety.py) pour toutes les approches."""
+    ok = safe_ids(user_id)
+    return list(recs) if ok is None else [p for p in recs if p in ok]
 
 
 def declared(user_id):
@@ -31,12 +53,6 @@ def declared(user_id):
         "declared_allergens": row["declared_allergens"],
         "favorite_categories": row["favorite_categories"],
     }
-
-
-def safe(user_id, recs):
-    """Même règle pour toutes les approches : un allergène déclaré n'est jamais recommandé."""
-    banned = set(users.loc[user_id, "declared_allergens"])
-    return [p for p in recs if not banned & set(allergens_of[p])]
 
 
 def fill(recs, fallback, k):
@@ -56,9 +72,8 @@ def run(seed):
     known = train[~train["user_id"].isin(new_users)]
     test_new = test[test["user_id"].isin(new_users)]
 
-    pop = popularity_scores(known)
-    # égalités de popularité départagées par l'identifiant produit : classement déterministe
-    pop_ranking = pop.sort_index().sort_values(ascending=False, kind="mergesort").index.tolist()
+    pop = fit_popular(known, DISTINCT_VILLAGERS)    # trié du plus au moins populaire, égalités par identifiant
+    pop_ranking = pop.index.tolist()
     model = ba.train_buy_again(ba.build_features(known), ba.DEFAULT_MODEL_NAME)
     cold = {u: recommend_cold_start(declared(u), catalog, pop, 3 * K) for u in new_users}
 

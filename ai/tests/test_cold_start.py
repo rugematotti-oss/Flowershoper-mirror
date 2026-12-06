@@ -62,6 +62,18 @@ def test_allergen_beats_favorite_category():
     assert "P1" not in recommend_cold_start(prefs, _catalog(), POPULARITY, k=6)
 
 
+# Règle commune de l'équipe (décision du 04/12) pour un champ allergènes vide
+def test_empty_allergen_field_follows_team_rule():
+    recs = recommend_cold_start({"declared_allergens": ["peanuts"]}, _catalog(), POPULARITY, k=6)
+    assert "P5" in recs                          # Household, champ vide : ne s'applique pas, autorisé
+    assert not {"P3", "P4", "P6"} & set(recs)    # Food, champ vide : inconnu, exclu
+
+
+def test_villager_without_allergy_still_gets_products_with_empty_field():
+    recs = recommend_cold_start({}, _catalog(), POPULARITY, k=6)
+    assert {"P3", "P4", "P5", "P6"} <= set(recs)  # la règle ne s'applique qu'avec une allergie déclarée
+
+
 def test_strategy_switches_with_history():
     assert choose_strategy(0) == "declared_preferences"
     assert choose_strategy(1) == "preferences_and_history"
