@@ -19,6 +19,46 @@ Modèle d'entrée :
 
 ---
 
+## 04/12/2026 — Règle commune pour les champs allergènes vides, selon la catégorie
+
+**Statut :** validée par l'équipe
+
+### Context
+
+Au 03/12, trois règles différentes coexistaient dans le code pour un produit au champ `allergens` vide (603 produits sur 896), voir l'entrée du 01/12. Un même villageois allergique recevait donc des listes différentes selon la fonction. Le catalogue ne distingue pas « aucun allergène » de « non renseigné » ; or tous les produits Household (105), Personal Care (95) et Pet (30) ont un champ vide, ainsi que 286 produits Food sur 571, 59 Beverages sur 65 et 28 Baby sur 30.
+
+### Positions
+
+- P1 (`safety.py`) : règle stricte, un champ vide est inconnu, donc exclu pour tout villageois allergique, quelle que soit la catégorie. Conforme au sujet, mais aucun produit d'entretien, d'hygiène ou pour animaux n'était proposé aux allergiques.
+- P2 (cold start) : un champ vide vaut « aucun allergène », donc autorisé partout. Trop permissif pour les aliments : 116 villageois allergiques sur 137 recevaient un aliment au champ inconnu dans leur top 5.
+- P3 (produits similaires) : règle par étages, un champ vide est sûr pour un produit non comestible ou un fruit ou légume, sinon seulement si un label « sans… » couvre l'allergène.
+- Point d'accord : un champ allergènes n'a de sens que pour ce qui se mange, se boit ou se donne à un bébé.
+
+### Decision
+
+Une seule règle, appliquée par `safety.py` :
+
+- **Food, Beverages, Baby** : champ vide = inconnu = **exclu** pour un villageois qui a déclaré une allergie (règle du sujet).
+- **Household, Personal Care, Pet** : champ vide = ne s'applique pas = **autorisé**.
+- Dans toutes les catégories, un allergène déclaré présent dans le produit l'exclut toujours. Une catégorie inconnue est traitée comme comestible (stricte).
+- Inchangé : régimes vérifiés sur les labels Food et Beverages (vegan vaut végétarien), produit absent du catalogue retiré, aucun effet pour un villageois sans allergie déclarée.
+
+Chaque fonction de recommandation appelle `filter_safe()` **en dernier** (ou `safe_mask()` avant de classer) au lieu de sa propre règle. Validé par l'équipe le 04/12, code et tests par P1.
+
+### Impact
+
+- Produits proposables aux 137 villageois allergiques (allergènes et régimes déclarés) : **avant 96 à 289, 216 en moyenne sur 896 ; après 326 à 519, 446 en moyenne**. Chacun retrouve exactement les 230 produits Household, Personal Care et Pet ; aucun aliment au champ vide n'est ajouté.
+- Baseline avec filtre (k = 5) : habituels fréquence + récence, precision@5 0,7697 → 0,7707, ndcg@5 0,7808 → 0,7815, couverture 58,7 % → 60,9 % ; populaires inchangés.
+- P2 : le cold start doit appeler `filter_safe()` en dernier (il laisse aujourd'hui passer les aliments au champ vide).
+- P3 : `similar.py` et `for_you.py` doivent appeler `filter_safe()` au lieu de `_safe_mask` ; l'API doit découper les allergènes déclarés sur `|` (ou passer la chaîne brute à `safety.py`, qui la découpe).
+- Tests : `ai/tests/test_safety.py` vérifie chaque catégorie et la règle sur les 137 villageois allergiques du jeu fourni.
+
+### Contract change
+
+Aucun changement de format. La règle est à reporter dans la section 6 de CONTRACT.md à la prochaine version du contrat.
+
+---
+
 ## 03/12/2026 — Définitions de « populaire » et « habituel » (baseline)
 
 **Statut :** proposée, à valider par l'équipe
@@ -55,7 +95,7 @@ Aucune. Les routes `popular` et `usual` de la section 5 de CONTRACT.md ne change
 
 ## 01/12/2026 — Champ allergènes vide traité comme inconnu, donc non sûr
 
-**Statut :** proposée, à trancher en équipe (au 03/12, trois règles différentes coexistent dans le code)
+**Statut :** remplacée par l'entrée du 04/12/2026 (règle commune par catégorie)
 
 ### Context
 
