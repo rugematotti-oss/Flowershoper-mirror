@@ -48,7 +48,7 @@ export default function Cart() {
               <Link to={`/produit/${product.id}`}>{product.name}</Link>
               <small>{formatPrice(product.price)} l'unité</small>
             </div>
-            <QuantityControl product={product} qty={qty} onChange={(q) => setQty(product, q)} />
+            <QuantityControl product={product} qty={qty} onChange={(q) => setQty(product, q, 'cart')} />
             <span className="cart__subtotal">{formatPrice(product.price * qty)}</span>
             <button type="button" className="btn btn--ghost" onClick={() => remove(product)}>
               Retirer<span className="visually-hidden"> {product.name}</span>

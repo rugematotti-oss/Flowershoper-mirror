@@ -87,8 +87,9 @@ export async function getRecommendations(villagerId, signal) {
   }
 }
 
-export function sendEvent(event) {
-  return request('/events', { method: 'POST', body: event }).catch(() => null);
+// Lot d'événements au format du contrat ; lève une erreur pour que l'appelant garde le lot
+export function sendEvents(events) {
+  return request('/events', { method: 'POST', body: { events } });
 }
 
 export function loginNook(secret) {

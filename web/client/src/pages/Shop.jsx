@@ -24,11 +24,17 @@ export default function Shop() {
   const catalog = useAsync((signal) => getProducts({ q: debouncedQ, category }, signal), [debouncedQ, category]);
   const recos = useAsync((signal) => getRecommendations(villager.id, signal), [villager.id]);
 
+  // Recherche validée (après debounce) : une fois les résultats connus
+  const resultCount = catalog.status === 'success' && catalog.data ? catalog.data.items.length : null;
   useEffect(() => {
-    if (debouncedQ) track('search', { villagerId: villager.id, query: debouncedQ });
-  }, [debouncedQ, villager.id]);
+    if (!debouncedQ || resultCount === null) return;
+    track('search_performed', { query: debouncedQ.slice(0, 200), result_count: resultCount });
+    track('feature_used', { feature_name: 'search' });
+  }, [debouncedQ, resultCount]);
 
   const setParam = (key, value) => {
+    if (key === 'categorie' && value) track('feature_used', { feature_name: 'filter_category' });
+    if (key === 'masquer' && value) track('feature_used', { feature_name: 'hide_allergens' });
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);

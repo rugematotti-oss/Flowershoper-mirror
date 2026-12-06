@@ -10,6 +10,7 @@ from flowshopper_ai.evaluation import evaluate
 from flowshopper_ai.recommenders.buy_again import (
     FEATURE_COLUMNS, MODEL_NAMES, build_features, rank_candidates, train_buy_again,
 )
+from flowshopper_ai.recommenders.usual import FREQUENCY, RECENCY, fit_usual, recommend_usual
 
 K = 5
 
@@ -23,12 +24,18 @@ by_user = {u: g for u, g in X_infer.groupby("user_id")}
 
 
 def baseline(column):
-    """Classe les produits déjà achetés selon une seule colonne (égalités : identifiant produit)."""
+    """Baseline locale : classe les produits déjà achetés selon une seule colonne (égalités : identifiant)."""
     ranked = {
         u: g.sort_values([column, "product_id"], ascending=[False, True])["product_id"].tolist()
         for u, g in by_user.items()
     }
     return lambda user_id, k: ranked.get(user_id, [])[:k]
+
+
+def usual_baseline(method):
+    """Baseline « usuels » du module partagé (usual.py), calculée sur train uniquement."""
+    scores = fit_usual(train, method)
+    return lambda user_id, k: recommend_usual(scores, user_id, k)
 
 
 def model_recommender(model):
@@ -40,8 +47,12 @@ def model_recommender(model):
 
 
 results = {}
-results["baseline : fréquence (share_all)"] = evaluate(baseline("share_all"), train, test, K, catalog_size)
-results["baseline : récente (share_last5)"] = evaluate(baseline("share_last5"), train, test, K, catalog_size)
+# Baselines locales (rappel des chiffres précédents, sert de contrôle croisé)
+results["baseline locale : fréquence (share_all)"] = evaluate(baseline("share_all"), train, test, K, catalog_size)
+results["baseline locale : récente (share_last5)"] = evaluate(baseline("share_last5"), train, test, K, catalog_size)
+# Baselines « usuels » du module partagé : celles que le classifieur doit battre
+results["baseline usuels : fréquence"] = evaluate(usual_baseline(FREQUENCY), train, test, K, catalog_size)
+results["baseline usuels : récence"] = evaluate(usual_baseline(RECENCY), train, test, K, catalog_size)
 
 for name in MODEL_NAMES:
     t0 = time.time()

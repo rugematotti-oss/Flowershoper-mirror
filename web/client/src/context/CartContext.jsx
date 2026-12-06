@@ -1,12 +1,23 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { cartReducer, initialCart, cartCount, cartTotal } from './cartReducer.js';
 import { load, save } from '../lib/storage.js';
-import { track } from '../lib/events.js';
+import { originToSource, track } from '../lib/events.js';
 import { useSession } from './SessionContext.jsx';
 
 const CartContext = createContext(null);
 
 const storageKey = (villagerId) => `fs.cart.${villagerId ?? 'guest'}`;
+
+// Variation de quantité → cart_item_added / cart_item_removed (et suggestion_added_to_cart)
+function trackQuantityChange(product, delta, origin) {
+  if (delta > 0) {
+    const { source, feature } = originToSource(origin);
+    track('cart_item_added', { product_id: product.id, quantity: delta, source });
+    if (feature) track('suggestion_added_to_cart', { feature, product_id: product.id });
+  } else if (delta < 0) {
+    track('cart_item_removed', { product_id: product.id, quantity: -delta });
+  }
+}
 
 export function CartProvider({ children }) {
   const { villager } = useSession();
@@ -37,25 +48,28 @@ export function CartProvider({ children }) {
   const add = useCallback(
     (product, qty = 1, origin = 'catalog') => {
       withUndo({ type: 'add', product, qty }, `${product.name} ajouté au panier`);
-      track('add_to_cart', { villagerId: villager?.id, productId: product.id, quantity: qty, origin });
+      trackQuantityChange(product, qty, origin);
     },
-    [withUndo, villager],
+    [withUndo],
   );
 
   const setQty = useCallback(
-    (product, qty) => {
+    (product, qty, origin = 'catalog') => {
+      const before = state.lines.find((l) => l.product.id === product.id)?.qty ?? 0;
       dispatch({ type: 'set', id: product.id, qty });
       setAnnouncement(qty > 0 ? `${product.name} : quantité ${qty}` : `${product.name} retiré du panier`);
+      trackQuantityChange(product, qty - before, origin);
     },
-    [],
+    [state],
   );
 
   const remove = useCallback(
     (product) => {
+      const before = state.lines.find((l) => l.product.id === product.id)?.qty ?? 0;
       withUndo({ type: 'remove', id: product.id }, `${product.name} retiré du panier`);
-      track('remove_from_cart', { villagerId: villager?.id, productId: product.id });
+      trackQuantityChange(product, -before, 'cart');
     },
-    [withUndo, villager],
+    [withUndo, state],
   );
 
   const undo = useCallback(() => {

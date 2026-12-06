@@ -83,6 +83,9 @@ Toute la configuration passe par le fichier `.env` à la racine, créé à parti
 | `AI_TIMEOUT_MS` | Délai max de l'IA avant d'afficher la boutique sans suggestions | `800` |
 | `SQLITE_PATH` | Fichier de la base SQLite (relatif à la racine) | `web/server/data/flowshopper.sqlite` |
 | `DATA_DIR` | Dossier des CSV pour le serveur | `data/raw` |
+| `AI_EVENTS_TIMEOUT_MS` | Délai max pour transmettre un lot d'événements à l'API IA (ms) | `3000` |
+| `SESSION_SECRET` | Clé de signature du cookie de session (vide = clé aléatoire à chaque démarrage) | _(vide)_ |
+| `NOOK_SECRET` | Code d'accès de l'équipe Nook au back-office | `nook-bells` |
 | `STRIPE_SECRET_KEY` | Clé secrète Stripe de test | `sk_test_...` |
 | `STRIPE_WEBHOOK_SECRET` | Secret de signature affiché par `stripe listen` | `whsec_...` |
 | `AI_PORT` | Port de la vraie API IA | `8000` |

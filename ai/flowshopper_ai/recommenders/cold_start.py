@@ -2,25 +2,11 @@
 
 import pandas as pd
 
-# Seuils de bascule PROVISOIRES : à fixer avec la courbe qualité vs nombre de commandes
+from flowshopper_ai.safety import filter_safe
+
+# Seuils de bascule, déduits de la courbe qualité vs nombre de commandes (reports/cold_start_curve.csv)
 MIN_ORDERS_BLEND = 1       # à partir de 1 commande : préférences + ce qu'il a acheté
-MIN_ORDERS_HISTORY = 2     # à partir de 2 commandes : « N'oubliez pas… » (voir reports/cold_start_curve.csv)
-
-# Les régimes (vegan, vegetarian...) n'ont de sens que pour l'alimentaire
-DIET_CATEGORIES = {"Food", "Beverages"}
-
-
-def popularity_scores(orders: pd.DataFrame) -> pd.Series:
-    """Provisoire (en attendant P1) : nombre de villageois différents ayant acheté chaque produit."""
-    return orders.groupby("product_id")["user_id"].nunique()
-
-
-def _with_implied(labels) -> set:
-    """Un produit vegan est aussi végétarien."""
-    labels = set(labels)
-    if "vegan" in labels:
-        labels.add("vegetarian")
-    return labels
+MIN_ORDERS_HISTORY = 2     # à partir de 2 commandes : « N'oubliez pas… » (puis « Picked for you »)
 
 
 def recommend_cold_start(
@@ -32,30 +18,27 @@ def recommend_cold_start(
     """Recommande à partir des seules préférences déclarées (régimes, allergies, catégories).
 
     Seules les clés `declared_diets`, `declared_allergens` et `favorite_categories` sont lues :
-    tout le reste du dictionnaire est ignoré.
+    tout le reste du dictionnaire est ignoré. `popular_scores` vient de `popular.fit_popular`.
+
+    La sécurité (allergènes et régimes déclarés, règle commune de l'équipe pour les champs vides)
+    est celle de `safety.filter_safe` : il n'y a aucune règle locale.
     """
-    diets = set(preferences.get("declared_diets") or [])
-    allergens = set(preferences.get("declared_allergens") or [])
+    diets = list(preferences.get("declared_diets") or [])
+    allergens = list(preferences.get("declared_allergens") or [])
     favorites = set(preferences.get("favorite_categories") or [])
 
-    df = catalog.copy()
+    df = catalog
+    # 1. Sécurité : seuls les produits sûrs pour ce villageois restent candidats
+    if allergens or diets:
+        safe_ids = set(filter_safe(df["id"].tolist(), df, allergens, diets))
+        df = df[df["id"].isin(safe_ids)]
 
-    # 1. Sécurité : un allergène déclaré n'est JAMAIS recommandé
-    if allergens:
-        df = df[~df["allergens"].apply(lambda a: bool(allergens & set(a)))]
-
-    # 2. Régimes déclarés : le produit doit porter tous les labels demandés
-    if diets:
-        is_food = df["category"].isin(DIET_CATEGORIES)
-        meets_diets = df["labels"].apply(lambda labels: diets <= _with_implied(labels))
-        df = df[~is_food | meets_diets]
-
-    # 3. Popularité, avec les catégories favorites d'abord (si déclarées)
+    # 2. Les produits des catégories favorites d'abord, puis la popularité (égalités : identifiant)
     df = df.assign(
         popularity=df["id"].map(popular_scores).fillna(0),
         favorite=df["category"].isin(favorites) | df["subcategory"].isin(favorites),
     )
-    df = df.sort_values(["favorite", "popularity"], ascending=False)
+    df = df.sort_values(["favorite", "popularity", "id"], ascending=[False, False, True])
     return df["id"].head(k).tolist()
 
 

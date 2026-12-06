@@ -48,10 +48,14 @@ Le navigateur ne parle qu'au serveur Web. Le serveur appelle l'API IA pour les r
 ### Événements (instrumentation)
 
 ```
-Navigateur → POST /api/events {"events": [...]}
-  → Express → INSERT INTO tracked_events
-  → (si consentement) emit socket backoffice:events
-  → (futur) forward to FastAPI POST /events
+Navigateur / simulateur → POST /api/events {"events": [...]}
+  → Express : validation contre contract/events.schema.json (422 si le lot est hors contrat,
+    événements invalides rejetés un à un)
+  → INSERT OR IGNORE INTO tracked_events (statut accepted)
+  → emit socket backoffice:events {accepted, rejected, failed}
+  → réponse 202 {accepted, rejected}
+  → en asynchrone : événements « personalization » → FastAPI POST /events
+    (statut forwarded, ou failed si l'IA ne répond pas) ; « analytics » reste au serveur Web
 ```
 
 ### Paiement
@@ -101,10 +105,10 @@ Serveur → emit backoffice:events    → salle backoffice
 
 | Entité | Stockage | Contenu |
 |---|---|---|
-| Session | Cookies HttpOnly (`fs.session`, `fs.role`) | identifiant villageois + rôle (villager / nook) |
+| Session | Cookie HttpOnly `fs.session` signé HMAC (`SESSION_SECRET`) | identifiant villageois ; le rôle `nook` est déduit côté serveur de l'identifiant `NOOK` |
 | Panier | localStorage `fs.cart.<villagerId>` | lignes {product, qty}, persisté entre sessions |
 | Préférences UI | localStorage `fs.prefs` | taille texte, contraste, motion, vue simple, allergènes à éviter |
-| Consentements | localStorage `fs.consent` | {personalization, analytics} booléens |
+| Consentements | localStorage `fs.consent` | par villageois : {personalization, analytics} booléens |
 
 ## 5. Technical choices
 
@@ -113,7 +117,7 @@ Serveur → emit backoffice:events    → salle backoffice
 | **SQLite (better-sqlite3)** | PostgreSQL, MongoDB | Zéro infrastructure, tout en local, synchrone (parfait pour le débit du projet) | Pas de concurrence en écriture ; à remplacer pour un vrai déploiement |
 | **Express ESM** | Fastify, Koa | Écosystème connu, middleware Stripe natif, intégration Socket.IO triviale | Pas de validation de schéma intégrée (ajv ajouté manuellement) |
 | **React SPA + Vite** | Next.js (SSR), Remix | Build ultra-rapide, proxy intégré vers le serveur, pas de SSR nécessaire | Pas de SEO ; premier chargement légèrement plus long |
-| **Connexion sans mot de passe (villageois)** | Email + mot de passe, OAuth | Projet scolaire, utilisateurs fictifs ; la force de l'authentification est hors périmètre | Aucune sécurité réelle ; cookie non signé |
+| **Connexion sans mot de passe (villageois)** | Email + mot de passe, OAuth | Projet scolaire, utilisateurs fictifs ; la force de l'authentification est hors périmètre | Aucune sécurité réelle : tout le monde peut choisir n'importe quel villageois |
 | **Connexion Nook par code secret** | Rôles en base, OAuth | Simple, sans base utilisateurs, code configurable via `NOOK_SECRET` | Code partagé par toute l'équipe, non révocable individuellement |
 | **Stripe Checkout (redirect)** | Stripe Elements (intégré) | Moins de code client, PCI-DSS géré par Stripe, fonctionne en test sans HTTPS | Redirige hors du site ; pas de personnalisation complète du formulaire |
 | **Socket.IO** | WebSocket natif, Server-Sent Events | Reconnexion automatique, rooms nommées, proxy Vite ws:// natif | Dépendance supplémentaire ; polling en fallback si WebSocket bloqué |
@@ -136,7 +140,7 @@ Optimisations appliquées : index SQLite sur `orders.user_id`, `orders.product_i
 
 ## 7. Known limits
 
-- **Authentification** : cookies non signés, pas de HTTPS local → à ne pas utiliser en production.
+- **Authentification** : connexion villageois sans mot de passe, pas de HTTPS local → à ne pas utiliser en production. Sans `SESSION_SECRET`, la clé de signature change à chaque démarrage du serveur (les sessions sont alors perdues).
 - **Paiement** : mode test Stripe uniquement ; sans clés configurées dans `.env`, le checkout retourne une erreur 503.
 - **Recommandations `for-you` et `similar` (partiel)** : `for-you` retourne 501 (filtrage collaboratif non implémenté) ; `similar` fonctionne mais le modèle TF-IDF est recalculé à chaque démarrage de l'API (pas de persistance du modèle).
 - **Stock** : le stock initial vient du CSV ; il n'est décrémenté que par les commandes Stripe confirmées. Sans webhook configuré, le stock ne change pas.
