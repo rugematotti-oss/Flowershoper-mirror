@@ -16,6 +16,6 @@ def test_health_returns_ok():
 
 # Une route pas encore codée renvoie une erreur explicite, jamais générique
 def test_unimplemented_route_is_explicit():
-    response = client.get("/recommendations/usual")
+    response = client.get("/recommendations/for-you")
     assert response.status_code == 501
     assert response.json()["error"]["code"] == "NOT_IMPLEMENTED"
