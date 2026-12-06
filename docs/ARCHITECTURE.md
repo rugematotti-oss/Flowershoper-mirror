@@ -48,10 +48,14 @@ Le navigateur ne parle qu'au serveur Web. Le serveur appelle l'API IA pour les r
 ### Événements (instrumentation)
 
 ```
-Navigateur → POST /api/events {"events": [...]}
-  → Express → INSERT INTO tracked_events
-  → (si consentement) emit socket backoffice:events
-  → (futur) forward to FastAPI POST /events
+Navigateur / simulateur → POST /api/events {"events": [...]}
+  → Express : validation contre contract/events.schema.json (422 si le lot est hors contrat,
+    événements invalides rejetés un à un)
+  → INSERT OR IGNORE INTO tracked_events (statut accepted)
+  → emit socket backoffice:events {accepted, rejected, failed}
+  → réponse 202 {accepted, rejected}
+  → en asynchrone : événements « personalization » → FastAPI POST /events
+    (statut forwarded, ou failed si l'IA ne répond pas) ; « analytics » reste au serveur Web
 ```
 
 ### Paiement

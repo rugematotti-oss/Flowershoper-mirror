@@ -165,8 +165,9 @@ export async function flush({ beacon = false } = {}) {
     }
     try {
       await sendEvents(batch);
-    } catch {
-      persist(batch);
+    } catch (err) {
+      // 4xx : lot refusé par le contrat, le renvoyer ne changerait rien ; sinon on réessaiera
+      if (!(err?.status >= 400 && err.status < 500)) persist(batch);
     }
   }
 }

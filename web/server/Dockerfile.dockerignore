@@ -1,0 +1,6 @@
+# Contexte = racine du dépôt : n'envoyer à Docker que ce que le Dockerfile copie
+*
+!web/server/package.json
+!web/server/package-lock.json
+!web/server/src
+!contract/events.schema.json
