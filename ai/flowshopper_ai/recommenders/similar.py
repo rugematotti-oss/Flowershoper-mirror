@@ -36,7 +36,9 @@ class SimilarRecommender:
         f["price"] = np.log1p(c["unit_price_bells"])
         f["price"] = f.groupby(c["unit_price_basis"])["price"].transform(lambda s: (s - s.mean()) / (s.std() or 1))
         for col in NUTRI:
-            x = np.log1p(c[col]); f[col] = (x - x.mean()) / (x.std() or 1)
+            values = pd.to_numeric(c[col], errors="coerce")
+            x = np.log1p(values)
+            f[col] = (x - x.mean()) / (x.std() or 1)
         f["ns"] = c["nutriscore"].map(NS_MAP) * 3  # scaled to ~z range
         self.F = f.to_numpy(float)
         self.w = np.array([1.5] + [0.5] * len(NUTRI) + [1.0])
