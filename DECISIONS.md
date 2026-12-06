@@ -59,6 +59,36 @@ Aucun changement de format. La règle est à reporter dans la section 6 de CONTR
 
 ---
 
+## 03/12/2026 — Simulateur : rejouer l'historique réel plutôt qu'inventer des paniers
+
+**Statut :** proposée, à valider par l'équipe
+
+### Context
+
+Le back-office a besoin de sessions à afficher et l'équipe IA d'un mock du site pour tester la réception des événements, avant que le site ait de vrais utilisateurs. Il fallait choisir comment fabriquer des sessions crédibles et comment les distinguer des vraies.
+
+### Positions
+
+- Paniers tirés au hasard dans le catalogue : simple, mais irréaliste (un vegan qui achète du jambon, des quantités absurdes).
+- Rejouer les commandes passées de vrais villageois de l'historique : réaliste et cohérent avec leurs préférences déclarées.
+- Désaccords : aucun pour l'instant.
+
+### Decision
+
+Le simulateur rejoue une commande passée d'un vrai villageois (vraies quantités), découpée en actions selon des profils (`simulator/profiles.yaml`) : suivre ou ignorer une suggestion, chercher, refaire le panier habituel. Un identifiant absent de l'historique simule un nouveau villageois qui parcourt les produits populaires. Chaque événement porte `simulated: true` et un `session_id` en `sim-…`, respecte les consentements du profil, et chaque lot (50 au plus) est validé contre `contract/events.schema.json` avant envoi à `POST /api/events`. Proposé par P1.
+
+### Impact
+
+- Équipe Web : la route `POST /api/events` doit stocker le champ `simulated` pour que le back-office puisse filtrer ; en attendant, `--dry-run` affiche les événements.
+- Équipe IA : les événements simulés ne doivent pas servir à l'entraînement ni à l'évaluation (ils rejouent des achats déjà dans les données).
+- Le taux de clic des sessions simulées ne mesure pas la qualité des modèles (les suggestions ne viennent pas de l'API IA).
+
+### Contract change
+
+Aucun : le simulateur suit le format v0.1 de `contract/events.schema.json`.
+
+---
+
 ## 03/12/2026 — Définitions de « populaire » et « habituel » (baseline)
 
 **Statut :** proposée, à valider par l'équipe
