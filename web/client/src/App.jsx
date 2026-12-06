@@ -1,7 +1,73 @@
-// Composant racine : pour l'instant une page d'accueil minimale
+import { useEffect } from 'react';
+import { Navigate, Route, Routes, useLocation, Link } from 'react-router-dom';
+import { SessionProvider, useSession } from './context/SessionContext.jsx';
+import { CartProvider } from './context/CartContext.jsx';
+import { PreferencesProvider } from './context/PreferencesContext.jsx';
+import Layout from './components/Layout.jsx';
+import Login from './pages/Login.jsx';
+import Shop from './pages/Shop.jsx';
+import ProductPage from './pages/ProductPage.jsx';
+import Cart from './pages/Cart.jsx';
+import Preferences from './pages/Preferences.jsx';
 
-import HomePage from './pages/HomePage.jsx';
+const TITLES = { '/': 'Boutique', '/panier': 'Panier', '/preferences': 'Mes préférences', '/connexion': 'Connexion' };
+
+function RouteEffects() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    document.title = `${TITLES[pathname] ?? 'Produit'} — Flowshopper`;
+    window.scrollTo?.(0, 0);
+    document.getElementById('main')?.focus({ preventScroll: true });
+  }, [pathname]);
+  return null;
+}
+
+function RequireVillager({ children }) {
+  const { villager } = useSession();
+  return villager ? children : <Navigate to="/connexion" replace />;
+}
+
+function NotFound() {
+  return (
+    <div className="empty">
+      <h1>Page introuvable</h1>
+      <Link to="/">Retour à la boutique</Link>
+    </div>
+  );
+}
+
+export function AppRoutes() {
+  return (
+    <>
+      <RouteEffects />
+      <Routes>
+        <Route path="/connexion" element={<Login />} />
+        <Route
+          element={
+            <RequireVillager>
+              <Layout />
+            </RequireVillager>
+          }
+        >
+          <Route index element={<Shop />} />
+          <Route path="produit/:id" element={<ProductPage />} />
+          <Route path="panier" element={<Cart />} />
+          <Route path="preferences" element={<Preferences />} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </>
+  );
+}
 
 export default function App() {
-  return <HomePage />;
+  return (
+    <SessionProvider>
+      <PreferencesProvider>
+        <CartProvider>
+          <AppRoutes />
+        </CartProvider>
+      </PreferencesProvider>
+    </SessionProvider>
+  );
 }
