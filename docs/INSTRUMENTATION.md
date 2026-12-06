@@ -47,7 +47,7 @@ Enveloppe commune de chaque événement (voir CONTRACT.md, section 4) :
 Les événements sont accumulés côté client et envoyés **par lots** :
 
 - Envoi déclenché à la **fermeture de la page** (`visibilitychange` → `hidden` + `beforeunload`) via `navigator.sendBeacon` si disponible, sinon `fetch` synchrone.
-- Envoi également déclenché si le lot dépasse **50 événements** (limite du schéma de contrat).
+- Envoi également déclenché si le lot atteint **50 événements** (limite du schéma de contrat), et au plus tard **3 s** après le premier événement en attente.
 - En cas d'échec (réseau, serveur indisponible) : le lot est conservé dans `sessionStorage` et renvoyé à la prochaine ouverture de page.
 
 Côté serveur, la route `POST /api/events` :

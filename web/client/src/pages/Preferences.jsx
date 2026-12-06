@@ -1,7 +1,16 @@
+import { useEffect } from 'react';
 import { usePreferences, ALLERGENS } from '../context/PreferencesContext.jsx';
+import useConsent from '../hooks/useConsent.js';
+import { track } from '../lib/events.js';
 
 export default function Preferences() {
   const { prefs, update, toggleAllergen, reset } = usePreferences();
+  const { consent, setConsent } = useConsent();
+  const current = consent ?? { personalization: false, analytics: false };
+
+  useEffect(() => {
+    track('feature_used', { feature_name: 'preferences_opened' });
+  }, []);
 
   return (
     <div className="prefs">
@@ -43,6 +52,27 @@ export default function Preferences() {
             </label>
           ))}
         </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Confidentialité</legend>
+        <p className="hint">Décocher arrête immédiatement l'envoi des événements concernés.</p>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={current.personalization}
+            onChange={(e) => setConsent({ ...current, personalization: e.target.checked })}
+          />
+          Personnaliser mes suggestions avec mes visites, recherches et paniers
+        </label>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={current.analytics}
+            onChange={(e) => setConsent({ ...current, analytics: e.target.checked })}
+          />
+          Partager des statistiques d'usage de la boutique avec l'équipe Nook
+        </label>
       </fieldset>
 
       <button type="button" className="btn btn--ghost" onClick={reset}>

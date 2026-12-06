@@ -146,3 +146,45 @@ describe('Produit et panier', () => {
     expect(await screen.findByLabelText('Rechercher un villageois')).toBeInTheDocument();
   });
 });
+
+describe('Consentement', () => {
+  it('demande le consentement, puis envoie les événements au format du contrat', async () => {
+    const { flush } = await import('../lib/events.js');
+    const fetch = mockFetch();
+    const user = userEvent.setup();
+    renderApp();
+
+    const banner = await screen.findByRole('region', { name: 'Vos données, vos choix' });
+    await user.click(within(banner).getByRole('button', { name: 'Tout accepter' }));
+    expect(screen.queryByRole('region', { name: 'Vos données, vos choix' })).not.toBeInTheDocument();
+
+    const reco = await screen.findByRole('region', { name: "N'oubliez pas…" });
+    await user.click(within(reco).getByRole('button', { name: /Ajouter Pain de mie au panier/ }));
+    await flush();
+
+    const events = fetch.mock.calls
+      .filter(([url]) => url === '/api/events')
+      .flatMap(([, opts]) => JSON.parse(opts.body).events);
+    const names = events.map((e) => e.name);
+    expect(names).toEqual(expect.arrayContaining(['suggestion_shown', 'cart_item_added', 'suggestion_added_to_cart']));
+    expect(events.every((e) => e.villager_id === '1' && e.simulated === false)).toBe(true);
+    expect(events.find((e) => e.name === 'cart_item_added').payload).toEqual({ product_id: '11', quantity: 1, source: 'suggestion' });
+  });
+
+  it('n’envoie rien après un refus et permet de changer d’avis dans les préférences', async () => {
+    const { flush } = await import('../lib/events.js');
+    const fetch = mockFetch();
+    const user = userEvent.setup();
+    renderApp('/preferences');
+
+    await user.click(await screen.findByRole('button', { name: 'Tout refuser' }));
+    const perso = screen.getByRole('checkbox', { name: /Personnaliser mes suggestions/ });
+    expect(perso).not.toBeChecked();
+    await flush();
+    expect(fetch.mock.calls.some(([url]) => url === '/api/events')).toBe(false);
+
+    await user.click(perso);
+    expect(perso).toBeChecked();
+    expect(JSON.parse(localStorage.getItem('fs.consent'))['1']).toMatchObject({ personalization: true, analytics: false });
+  });
+});
