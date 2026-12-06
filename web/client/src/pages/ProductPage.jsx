@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { getProduct } from '../api.js';
+import { getProduct, getSimilar } from '../api.js';
 import useAsync from '../hooks/useAsync.js';
 import { useCart } from '../context/CartContext.jsx';
 import { useSession } from '../context/SessionContext.jsx';
 import { usePreferences } from '../context/PreferencesContext.jsx';
 import ProductImage from '../components/ProductImage.jsx';
+import ProductCard from '../components/ProductCard.jsx';
 import QuantityControl from '../components/QuantityControl.jsx';
 import { formatPrice } from '../lib/format.js';
 import { track } from '../lib/events.js';
@@ -16,6 +17,10 @@ export default function ProductPage() {
   const { qtyOf, add, setQty } = useCart();
   const { conflictsOf } = usePreferences();
   const { status, data: product } = useAsync((signal) => getProduct(id, signal), [id]);
+  const similar = useAsync(
+    (signal) => product ? getSimilar(product.id, villager.id, signal) : Promise.resolve([]),
+    [product?.id, villager.id]
+  );
 
   useEffect(() => {
     if (product) track('product_view', { villagerId: villager.id, productId: product.id });
@@ -47,9 +52,7 @@ export default function ProductPage() {
             {product.unit && <small> / {product.unit}</small>}
           </p>
           {product.allergens.length > 0 && (
-            <p>
-              <strong>Allergènes :</strong> {product.allergens.join(', ')}
-            </p>
+            <p><strong>Allergènes :</strong> {product.allergens.join(', ')}</p>
           )}
           {conflicts.length > 0 && (
             <p className="card__warning" role="note">
@@ -59,12 +62,29 @@ export default function ProductPage() {
           {qty > 0 ? (
             <QuantityControl product={product} qty={qty} onChange={(q) => setQty(product, q)} />
           ) : (
-            <button type="button" className="btn btn--primary btn--lg" onClick={() => add(product, 1, 'product_page')}>
+            <button
+              type="button"
+              className="btn btn--primary btn--lg"
+              onClick={() => add(product, 1, 'product_page')}
+            >
               Ajouter au panier
             </button>
           )}
         </div>
       </div>
+
+      {similar.data?.length > 0 && (
+        <section className="product__similar" aria-labelledby="similar-title">
+          <h2 id="similar-title">Vous pourriez aussi aimer…</h2>
+          <ul className="reco__list">
+            {similar.data.map(({ product: p, reason }) => (
+              <li key={p.id}>
+                <ProductCard product={p} reason={reason} origin="reco:similar" />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </article>
   );
 }

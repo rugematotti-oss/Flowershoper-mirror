@@ -6,6 +6,9 @@ import { villagersRouter } from './routes/villagers.js';
 import { sessionRouter } from './routes/session.js';
 import { recommendationsRouter } from './routes/recommendations.js';
 import { eventsRouter } from './routes/events.js';
+import { backofficeRouter } from './routes/backoffice.js';
+import { mydataRouter } from './routes/mydata.js';
+import { webhookRouter, paymentsRouter } from './payments/stripe.js';
 import { ensureDatabase } from './db/import-csv.js';
 import { config } from './config.js';
 
@@ -21,7 +24,9 @@ export function createApp({ clientOrigin } = {}) {
 
   app.use(cors({ origin: clientOrigin, credentials: true }));
 
-  // Le webhook Stripe aura besoin du corps brut : il sera monté avant ce parseur JSON
+  // Webhook Stripe : corps brut requis, monté avant express.json()
+  app.use(webhookRouter(db));
+
   app.use(express.json());
 
   app.use(healthRouter);
@@ -29,7 +34,10 @@ export function createApp({ clientOrigin } = {}) {
   app.use(villagersRouter(db));
   app.use(sessionRouter(db));
   app.use(recommendationsRouter(db, config));
-  app.use(eventsRouter());
+  app.use(eventsRouter(db));
+  app.use(backofficeRouter(db));
+  app.use(mydataRouter(db));
+  app.use(paymentsRouter(db));
 
   return app;
 }

@@ -80,6 +80,43 @@ export function createSchema(db) {
     CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);
     CREATE INDEX IF NOT EXISTS idx_orders_product ON orders(product_id);
     CREATE INDEX IF NOT EXISTS idx_products_category ON products(subcategory);
+
+    CREATE TABLE IF NOT EXISTS confirmed_orders (
+      id TEXT PRIMARY KEY,
+      villager_id TEXT NOT NULL,
+      stripe_event_id TEXT UNIQUE,
+      total_bells INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'paid',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS order_lines (
+      order_id TEXT NOT NULL,
+      product_id TEXT NOT NULL,
+      qty INTEGER NOT NULL,
+      price_bells INTEGER NOT NULL,
+      PRIMARY KEY (order_id, product_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS tracked_events (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      villager_id TEXT,
+      session_id TEXT,
+      payload TEXT DEFAULT '{}',
+      consent TEXT,
+      simulated INTEGER DEFAULT 0,
+      status TEXT DEFAULT 'accepted',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_tevents_villager ON tracked_events(villager_id);
+    CREATE INDEX IF NOT EXISTS idx_tevents_name ON tracked_events(name);
+
+    CREATE TABLE IF NOT EXISTS processed_webhooks (
+      stripe_event_id TEXT PRIMARY KEY,
+      processed_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 }
 

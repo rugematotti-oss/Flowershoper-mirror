@@ -77,12 +77,13 @@ export function CartProvider({ children }) {
       setQty,
       remove,
       clear,
+      clearCart: clear,
       undo,
       lastUndo,
       dismissUndo: () => setLastUndo(null),
       announcement,
     }),
-    [state, add, setQty, remove, clear, undo, lastUndo, announcement],
+    [state, add, setQty, remove, clear, undo, lastUndo, announcement], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

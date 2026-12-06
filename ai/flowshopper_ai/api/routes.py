@@ -7,6 +7,7 @@ from flowshopper_ai.recommenders import popular as pop_mod
 from flowshopper_ai.recommenders import usual as usual_mod
 from flowshopper_ai.recommenders import buy_again as ba_mod
 from flowshopper_ai.recommenders import cold_start as cs_mod
+from flowshopper_ai.recommenders import similar as sim_mod
 from flowshopper_ai import __version__
 
 router = APIRouter()
@@ -20,10 +21,11 @@ _users = None
 _popular_scores = None
 _usual_scores = None
 _buy_again_bundle = None
+_similarity_model = None
 
 
 def _load():
-    global _catalog, _orders, _users, _popular_scores, _usual_scores, _buy_again_bundle
+    global _catalog, _orders, _users, _popular_scores, _usual_scores, _buy_again_bundle, _similarity_model
     if _catalog is not None:
         return
     _catalog = load_catalog(DATA_DIR)
@@ -35,6 +37,10 @@ def _load():
         _buy_again_bundle = ba_mod.load_buy_again_model(MODELS_DIR / ba_mod.MODEL_FILENAME)
     except FileNotFoundError:
         _buy_again_bundle = None
+    try:
+        _similarity_model = sim_mod.fit_similarity(_catalog)
+    except Exception:
+        _similarity_model = None
 
 
 def _villager_prefs(villager_id: str) -> dict:
@@ -130,8 +136,29 @@ def buy_again(
 
 
 @router.get("/recommendations/similar")
-def similar():
-    return not_implemented("similar")
+def similar(
+    product_id: str = Query(...),
+    villager_id: str = Query(default=""),
+    reason: str = Query(default="similar"),
+    k: int = Query(default=DEFAULT_K, ge=1, le=20),
+):
+    _load()
+    if _similarity_model is None:
+        return not_implemented("similar")
+    prefs = _villager_prefs(villager_id) if villager_id else {}
+    product_ids = sim_mod.recommend_similar(_similarity_model, product_id, k=k + 5)
+    from flowshopper_ai.safety import filter_safe
+    product_ids = filter_safe(
+        product_ids,
+        _catalog,
+        declared_allergens=prefs.get("declared_allergens", []),
+        declared_diets=prefs.get("declared_diets", []),
+    )[:k]
+    items = [
+        {"product_id": pid, "score": 1.0, "reason": sim_mod.similar_reason(product_id, pid, _catalog)}
+        for pid in product_ids
+    ]
+    return _resp("similar", villager_id or None, items)
 
 
 @router.get("/recommendations/for-you")

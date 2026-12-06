@@ -1,11 +1,32 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext.jsx';
+import { useSession } from '../context/SessionContext.jsx';
 import QuantityControl from '../components/QuantityControl.jsx';
 import ProductImage from '../components/ProductImage.jsx';
 import { formatPrice, pluralize } from '../lib/format.js';
+import { checkout } from '../api.js';
 
-export default function Cart({ onCheckout }) {
+export default function Cart() {
   const { lines, count, total, setQty, remove } = useCart();
+  const { villager } = useSession();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function handleCheckout() {
+    setLoading(true);
+    setError(null);
+    try {
+      const { url } = await checkout(
+        lines.map(({ product, qty }) => ({ product, qty })),
+        villager.id
+      );
+      window.location.href = url;
+    } catch (err) {
+      setError(err.message || 'Impossible de lancer le paiement. Vérifiez la configuration Stripe.');
+      setLoading(false);
+    }
+  }
 
   if (lines.length === 0) {
     return (
@@ -36,13 +57,17 @@ export default function Cart({ onCheckout }) {
         ))}
       </ul>
       <div className="cart__summary">
-        <p>
-          {pluralize(count, 'article', 'articles')} — <strong>Total : {formatPrice(total)}</strong>
-        </p>
-        <button type="button" className="btn btn--primary btn--lg" onClick={onCheckout} disabled={!onCheckout}>
-          Passer au paiement
+        <p>{pluralize(count, 'article', 'articles')} — <strong>Total : {formatPrice(total)}</strong></p>
+        {error && <p role="alert" className="cart__error">{error}</p>}
+        <button
+          type="button"
+          className="btn btn--primary btn--lg"
+          onClick={handleCheckout}
+          disabled={loading}
+        >
+          {loading ? 'Redirection…' : 'Passer au paiement'}
         </button>
-        {!onCheckout && <p className="hint">Le paiement Stripe arrive dans une prochaine étape.</p>}
+        <p className="hint">Paiement sécurisé par Stripe (mode test — utilisez la carte 4242 4242 4242 4242)</p>
       </div>
     </div>
   );

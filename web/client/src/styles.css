@@ -236,3 +236,51 @@ main#main { max-width: 1200px; margin: 0 auto; padding: 1.5rem; padding-bottom: 
   .cart__line .btn--ghost { grid-column: 3; }
   .cart__summary { justify-items: stretch; }
 }
+
+/* Dismiss button on recommendation cards */
+.reco__item { position: relative; }
+.reco__dismiss {
+  position: absolute; top: 0.4rem; right: 0.4rem;
+  font-size: 0.75rem; padding: 0.15rem 0.4rem;
+  opacity: 0.6;
+}
+.reco__dismiss:hover, .reco__item:focus-within .reco__dismiss { opacity: 1; }
+
+/* Cart error */
+.cart__error { color: var(--danger); font-size: 0.9em; }
+
+/* My data page */
+.mydata { max-width: 800px; margin: 0 auto; padding: 1.5rem; }
+.mydata h2 { margin-top: 2rem; }
+.mydata dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.4rem 1rem; }
+.mydata dt { font-weight: 600; }
+.mydata table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
+.mydata table th, .mydata table td { text-align: left; padding: 0.3rem 0.6rem; border-bottom: 1px solid var(--muted-light, #eee); font-size: 0.9em; }
+.mydata__actions { margin-top: 2rem; }
+.btn--danger { background: var(--danger); color: #fff; border: none; }
+.btn--danger:hover { filter: brightness(0.9); }
+
+/* Back-office */
+.backoffice { max-width: 1100px; margin: 0 auto; padding: 1.5rem; }
+.bo-tabs { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+.bo-tab { padding: 0.5rem 1rem; border: 2px solid var(--green); border-radius: var(--radius); background: none; cursor: pointer; }
+.bo-tab--active { background: var(--green); color: #fff; }
+.bo-view h2 { margin-top: 1.5rem; margin-bottom: 0.5rem; }
+.bo-view h3 { margin-top: 1rem; }
+.bo-view table { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+.bo-view th, .bo-view td { text-align: left; padding: 0.3rem 0.6rem; border-bottom: 1px solid #eee; }
+.bo-view th { font-weight: 600; background: #f5f5f5; }
+.bo-warn { color: orange; font-weight: 700; }
+.bo-danger { color: var(--danger); font-weight: 700; }
+.bo-search { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+.bo-search input { flex: 1; }
+
+/* Login nook section */
+.login__nook { margin-top: 2rem; text-align: center; border-top: 1px solid #eee; padding-top: 1rem; }
+.login__nook-form { max-width: 320px; margin: 0 auto; display: flex; flex-direction: column; gap: 0.75rem; }
+.login__nook-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
+.login__error { color: var(--danger); font-size: 0.9em; }
+
+/* Product similar section */
+.product__similar { margin-top: 2rem; }
+.product__similar h2 { margin-bottom: 0.75rem; }

@@ -9,8 +9,19 @@ import Shop from './pages/Shop.jsx';
 import ProductPage from './pages/ProductPage.jsx';
 import Cart from './pages/Cart.jsx';
 import Preferences from './pages/Preferences.jsx';
+import MyData from './pages/MyData.jsx';
+import Backoffice from './pages/Backoffice.jsx';
+import OrderSuccess from './pages/OrderSuccess.jsx';
 
-const TITLES = { '/': 'Boutique', '/panier': 'Panier', '/preferences': 'Mes préférences', '/connexion': 'Connexion' };
+const TITLES = {
+  '/': 'Boutique',
+  '/panier': 'Panier',
+  '/preferences': 'Mes préférences',
+  '/mes-donnees': 'Mes données',
+  '/back-office': 'Back-office',
+  '/connexion': 'Connexion',
+  '/commande/succes': 'Commande confirmée',
+};
 
 function RouteEffects() {
   const { pathname } = useLocation();
@@ -25,6 +36,13 @@ function RouteEffects() {
 function RequireVillager({ children }) {
   const { villager } = useSession();
   return villager ? children : <Navigate to="/connexion" replace />;
+}
+
+function RequireNook({ children }) {
+  const { villager } = useSession();
+  if (!villager) return <Navigate to="/connexion" replace />;
+  if (villager.role !== 'nook') return <Navigate to="/" replace />;
+  return children;
 }
 
 function NotFound() {
@@ -43,6 +61,16 @@ export function AppRoutes() {
       <Routes>
         <Route path="/connexion" element={<Login />} />
         <Route
+          path="/back-office"
+          element={
+            <RequireNook>
+              <Layout />
+            </RequireNook>
+          }
+        >
+          <Route index element={<Backoffice />} />
+        </Route>
+        <Route
           element={
             <RequireVillager>
               <Layout />
@@ -52,7 +80,9 @@ export function AppRoutes() {
           <Route index element={<Shop />} />
           <Route path="produit/:id" element={<ProductPage />} />
           <Route path="panier" element={<Cart />} />
+          <Route path="commande/succes" element={<OrderSuccess />} />
           <Route path="preferences" element={<Preferences />} />
+          <Route path="mes-donnees" element={<MyData />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

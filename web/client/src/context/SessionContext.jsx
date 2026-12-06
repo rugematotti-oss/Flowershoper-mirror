@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import * as api from '../api.js';
 import { load, save } from '../lib/storage.js';
+import { connectSocket, disconnectSocket } from '../lib/socket.js';
 
 const SessionContext = createContext(null);
 const KEY = 'fs.villager';
@@ -8,19 +9,33 @@ const KEY = 'fs.villager';
 export function SessionProvider({ children }) {
   const [villager, setVillager] = useState(() => load(KEY, null));
 
+  useEffect(() => {
+    if (villager) connectSocket(villager.id, villager.role);
+    else disconnectSocket();
+  }, [villager]);
+
   const signIn = useCallback(async (v) => {
-    await api.login(v.id).catch(() => null);
-    save(KEY, v);
-    setVillager(v);
+    const data = await api.login(v.id).catch(() => null);
+    const full = { ...v, role: data?.role ?? 'villager' };
+    save(KEY, full);
+    setVillager(full);
+  }, []);
+
+  const signInNook = useCallback(async (secret) => {
+    const data = await api.loginNook(secret);
+    const full = { id: data.villagerId, name: data.name ?? 'Équipe Nook', role: 'nook', species: '' };
+    save(KEY, full);
+    setVillager(full);
   }, []);
 
   const signOut = useCallback(async () => {
     await api.logout().catch(() => null);
+    disconnectSocket();
     save(KEY, null);
     setVillager(null);
   }, []);
 
-  const value = useMemo(() => ({ villager, signIn, signOut }), [villager, signIn, signOut]);
+  const value = useMemo(() => ({ villager, signIn, signInNook, signOut }), [villager, signIn, signInNook, signOut]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

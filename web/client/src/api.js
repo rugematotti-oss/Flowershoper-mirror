@@ -90,3 +90,49 @@ export async function getRecommendations(villagerId, signal) {
 export function sendEvent(event) {
   return request('/events', { method: 'POST', body: event }).catch(() => null);
 }
+
+export function loginNook(secret) {
+  return request('/session/nook', { method: 'POST', body: { secret } });
+}
+
+export async function getSimilar(productId, villagerId, signal) {
+  try {
+    const params = new URLSearchParams({ product_id: productId });
+    if (villagerId) params.set('villager_id', villagerId);
+    const data = await request(`/recommendations/similar?${params}`, { signal });
+    return (data?.sections ?? []).flatMap((s) => s.items ?? []).map((it) => ({
+      product: normalizeProduct(it.product ?? it),
+      reason: it.reason ?? 'Produit similaire',
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function checkout(lines, villagerId) {
+  return request('/payments/checkout', { method: 'POST', body: { lines, villagerId } });
+}
+
+export async function getMyData(signal) {
+  return request('/mydata', { signal });
+}
+
+export async function eraseMyData() {
+  return request('/mydata', { method: 'DELETE' });
+}
+
+export async function getBackofficeSales(signal) {
+  return request('/backoffice/sales', { signal });
+}
+
+export async function getBackofficeVillager(id, signal) {
+  return request(`/backoffice/villager/${encodeURIComponent(id)}`, { signal });
+}
+
+export async function getBackofficeDataflow(simulated, signal) {
+  return request(`/backoffice/dataflow?simulated=${simulated ? 1 : 0}`, { signal });
+}
+
+export async function getBackofficeRecos(simulated, signal) {
+  return request(`/backoffice/recos?simulated=${simulated ? 1 : 0}`, { signal });
+}
