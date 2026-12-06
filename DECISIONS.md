@@ -19,9 +19,113 @@ Modèle d'entrée :
 
 ---
 
+## 04/12/2026 — Règle commune pour les champs allergènes vides, selon la catégorie
+
+**Statut :** validée par l'équipe
+
+### Context
+
+Au 03/12, trois règles différentes coexistaient dans le code pour un produit au champ `allergens` vide (603 produits sur 896), voir l'entrée du 01/12. Un même villageois allergique recevait donc des listes différentes selon la fonction. Le catalogue ne distingue pas « aucun allergène » de « non renseigné » ; or tous les produits Household (105), Personal Care (95) et Pet (30) ont un champ vide, ainsi que 286 produits Food sur 571, 59 Beverages sur 65 et 28 Baby sur 30.
+
+### Positions
+
+- P1 (`safety.py`) : règle stricte, un champ vide est inconnu, donc exclu pour tout villageois allergique, quelle que soit la catégorie. Conforme au sujet, mais aucun produit d'entretien, d'hygiène ou pour animaux n'était proposé aux allergiques.
+- P2 (cold start) : un champ vide vaut « aucun allergène », donc autorisé partout. Trop permissif pour les aliments : 116 villageois allergiques sur 137 recevaient un aliment au champ inconnu dans leur top 5.
+- P3 (produits similaires) : règle par étages, un champ vide est sûr pour un produit non comestible ou un fruit ou légume, sinon seulement si un label « sans… » couvre l'allergène.
+- Point d'accord : un champ allergènes n'a de sens que pour ce qui se mange, se boit ou se donne à un bébé.
+
+### Decision
+
+Une seule règle, appliquée par `safety.py` :
+
+- **Food, Beverages, Baby** : champ vide = inconnu = **exclu** pour un villageois qui a déclaré une allergie (règle du sujet).
+- **Household, Personal Care, Pet** : champ vide = ne s'applique pas = **autorisé**.
+- Dans toutes les catégories, un allergène déclaré présent dans le produit l'exclut toujours. Une catégorie inconnue est traitée comme comestible (stricte).
+- Inchangé : régimes vérifiés sur les labels Food et Beverages (vegan vaut végétarien), produit absent du catalogue retiré, aucun effet pour un villageois sans allergie déclarée.
+
+Chaque fonction de recommandation appelle `filter_safe()` **en dernier** (ou `safe_mask()` avant de classer) au lieu de sa propre règle. Validé par l'équipe le 04/12, code et tests par P1.
+
+### Impact
+
+- Produits proposables aux 137 villageois allergiques (allergènes et régimes déclarés) : **avant 96 à 289, 216 en moyenne sur 896 ; après 326 à 519, 446 en moyenne**. Chacun retrouve exactement les 230 produits Household, Personal Care et Pet ; aucun aliment au champ vide n'est ajouté.
+- Baseline avec filtre (k = 5) : habituels fréquence + récence, precision@5 0,7697 → 0,7707, ndcg@5 0,7808 → 0,7815, couverture 58,7 % → 60,9 % ; populaires inchangés.
+- P2 : le cold start doit appeler `filter_safe()` en dernier (il laisse aujourd'hui passer les aliments au champ vide).
+- P3 : `similar.py` et `for_you.py` doivent appeler `filter_safe()` au lieu de `_safe_mask` ; l'API doit découper les allergènes déclarés sur `|` (ou passer la chaîne brute à `safety.py`, qui la découpe).
+- Tests : `ai/tests/test_safety.py` vérifie chaque catégorie et la règle sur les 137 villageois allergiques du jeu fourni.
+
+### Contract change
+
+Aucun changement de format. Règle écrite dans la section 6 de CONTRACT.md, version 0.2 (06/12/2026).
+
+---
+
+## 03/12/2026 — Simulateur : rejouer l'historique réel plutôt qu'inventer des paniers
+
+**Statut :** proposée, à valider par l'équipe
+
+### Context
+
+Le back-office a besoin de sessions à afficher et l'équipe IA d'un mock du site pour tester la réception des événements, avant que le site ait de vrais utilisateurs. Il fallait choisir comment fabriquer des sessions crédibles et comment les distinguer des vraies.
+
+### Positions
+
+- Paniers tirés au hasard dans le catalogue : simple, mais irréaliste (un vegan qui achète du jambon, des quantités absurdes).
+- Rejouer les commandes passées de vrais villageois de l'historique : réaliste et cohérent avec leurs préférences déclarées.
+- Désaccords : aucun pour l'instant.
+
+### Decision
+
+Le simulateur rejoue une commande passée d'un vrai villageois (vraies quantités), découpée en actions selon des profils (`simulator/profiles.yaml`) : suivre ou ignorer une suggestion, chercher, refaire le panier habituel. Un identifiant absent de l'historique simule un nouveau villageois qui parcourt les produits populaires. Chaque événement porte `simulated: true` et un `session_id` en `sim-…`, respecte les consentements du profil, et chaque lot (50 au plus) est validé contre `contract/events.schema.json` avant envoi à `POST /api/events`. Proposé par P1.
+
+### Impact
+
+- Équipe Web : la route `POST /api/events` doit stocker le champ `simulated` pour que le back-office puisse filtrer ; en attendant, `--dry-run` affiche les événements.
+- Équipe IA : les événements simulés ne doivent pas servir à l'entraînement ni à l'évaluation (ils rejouent des achats déjà dans les données).
+- Le taux de clic des sessions simulées ne mesure pas la qualité des modèles (les suggestions ne viennent pas de l'API IA).
+
+### Contract change
+
+Aucun : le simulateur suit le format v0.1 de `contract/events.schema.json`.
+
+---
+
+## 03/12/2026 — Définitions de « populaire » et « habituel » (baseline)
+
+**Statut :** proposée, à valider par l'équipe
+
+### Context
+
+Le sujet pose deux questions : un produit est-il populaire parce qu'il a été acheté souvent, ou parce que beaucoup de villageois différents l'ont acheté ? Un produit acheté dix fois l'an dernier est-il plus « habituel » qu'un produit acheté trois fois le mois dernier ? La réponse devait être mesurée maintenant, car cette baseline est le score que « N'oubliez pas… » (P2) et « Choisi pour vous » (P3) doivent battre, et l'API (P3) doit savoir quelle variante servir.
+
+### Positions
+
+- Populaire : « nombre de commandes contenant le produit » (suit la fréquence de rachat) contre « nombre de villageois distincts » (résiste à un seul gros acheteur et donne une raison plus parlante).
+- Habituel : « fréquence seule » (simple, stable) contre « fréquence + récence » (suit les changements d'habitude, mais ajoute un paramètre, la demi-vie).
+- Dans la section 3 de AI_APPROACHES.md, P2 comparait ses modèles à des baselines provisoires (`share_all`, `share_last5`) en attendant celle-ci.
+
+### Decision
+
+- **Populaire = nombre de commandes contenant le produit.** Une ligne compte une fois, quelle que soit la quantité. Résultat : ndcg@5 0,171 contre 0,155. La variante « villageois distincts » reste disponible pour l'affichage.
+- **Habituel = fréquence pondérée par la récence**, avec une demi-vie de 30 jours choisie sur une validation (dernière commande du train cachée), jamais sur le test. Résultat : precision@5 0,786 contre 0,758 pour la fréquence seule.
+- La raison affichée reste un fait vérifiable : « Dans 8 de vos 10 dernières commandes », ou « Vous l'avez déjà acheté 4 fois » si le produit n'est plus dans les 10 dernières.
+
+Proposé par P1, à partir des mesures de `notebooks/02_baseline.ipynb`.
+
+### Impact
+
+- Équipe IA : la baseline officielle est « habituels / récence » (precision@5 0,7858, ndcg@5 0,7940 sans filtre). P2 peut remplacer ses baselines provisoires par celle-ci : son gradient boosting (0,7915) la bat de 0,6 point. P2 peut aussi remplacer sa popularité provisoire du cold start par `fit_popular`. P3 sert `recommend_popular_with_reasons` et `recommend_usual_with_reasons` dans l'API.
+- Équipe Web : « Populaires » est la suggestion non personnalisée, montrée aussi à un villageois qui refuse la personnalisation. Il reste à choisir la raison affichée (« Populaire sur l'île » ou « Acheté par N villageois »).
+- Planning : aucun retard.
+
+### Contract change
+
+Aucune. Les routes `popular` et `usual` de la section 5 de CONTRACT.md ne changent pas.
+
+---
+
 ## 01/12/2026 — Champ allergènes vide traité comme inconnu, donc non sûr
 
-**Statut :** proposée, à trancher en équipe (au 03/12, trois règles différentes coexistent dans le code)
+**Statut :** remplacée par l'entrée du 04/12/2026 (règle commune par catégorie)
 
 ### Context
 
