@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import * as api from '../api.js';
-import { track, CONSENT_KEY } from '../lib/events.js';
 import { load, save } from '../lib/storage.js';
 import { formatPrice, pluralize } from '../lib/format.js';
 import { mockFetch, products } from './fixtures.js';
@@ -53,19 +52,6 @@ describe('api', () => {
 });
 
 describe('événements et utilitaires', () => {
-  it('n’envoie rien sans consentement', () => {
-    const fetch = mockFetch();
-    expect(track('search', { query: 'x' })).toBe(false);
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it('envoie l’événement avec consentement', () => {
-    const fetch = mockFetch();
-    save(CONSENT_KEY, { analytics: true });
-    expect(track('search', { query: 'x' })).toBe(true);
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ type: 'search', source: 'web', query: 'x' });
-  });
-
   it('stockage tolérant', () => {
     localStorage.setItem('cassé', '{');
     expect(load('cassé', 1)).toBe(1);

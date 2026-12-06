@@ -5,7 +5,7 @@ import { formatPrice } from '../lib/format.js';
 import QuantityControl from './QuantityControl.jsx';
 import ProductImage from './ProductImage.jsx';
 
-export default function ProductCard({ product, reason, origin = 'catalog' }) {
+export default function ProductCard({ product, reason, origin = 'catalog', onOpen }) {
   const { qtyOf, add, setQty } = useCart();
   const { conflictsOf } = usePreferences();
   const qty = qtyOf(product.id);
@@ -13,7 +13,7 @@ export default function ProductCard({ product, reason, origin = 'catalog' }) {
 
   return (
     <article className="card" aria-labelledby={`p-${origin}-${product.id}`}>
-      <Link to={`/produit/${product.id}`} className="card__link">
+      <Link to={`/produit/${product.id}`} className="card__link" onClick={onOpen}>
         <ProductImage product={product} />
         <h3 id={`p-${origin}-${product.id}`} className="card__title">{product.name}</h3>
       </Link>
@@ -29,7 +29,7 @@ export default function ProductCard({ product, reason, origin = 'catalog' }) {
           {product.unit && <small> / {product.unit}</small>}
         </span>
         {qty > 0 ? (
-          <QuantityControl product={product} qty={qty} onChange={(q) => setQty(product, q)} />
+          <QuantityControl product={product} qty={qty} onChange={(q) => setQty(product, q, origin)} />
         ) : (
           <button type="button" className="btn btn--primary" onClick={() => add(product, 1, origin)}>
             Ajouter<span className="visually-hidden"> {product.name} au panier</span>

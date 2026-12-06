@@ -170,6 +170,17 @@ main#main { max-width: 1200px; margin: 0 auto; padding: 1.5rem; padding-bottom: 
 }
 .chip:has(input:checked) { border-color: var(--green); background: var(--leaf); }
 
+.consent {
+  border: 2px solid var(--green); border-radius: var(--radius); background: var(--card);
+  padding: 1rem 1.25rem; margin: 0 0 1.5rem; display: grid; gap: 0.75rem;
+}
+.consent h2 { margin: 0; }
+.consent p { margin: 0; }
+.consent fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+.consent .checkbox { align-items: flex-start; }
+.consent .checkbox input { margin-top: 0.2em; flex-shrink: 0; }
+.consent__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; }
+
 .empty { text-align: center; padding: 3rem 1rem; display: grid; gap: 1rem; justify-items: center; }
 
 .toast {

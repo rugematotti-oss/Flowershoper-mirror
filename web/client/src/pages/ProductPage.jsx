@@ -10,6 +10,7 @@ import ProductCard from '../components/ProductCard.jsx';
 import QuantityControl from '../components/QuantityControl.jsx';
 import { formatPrice } from '../lib/format.js';
 import { track } from '../lib/events.js';
+import useSuggestionShown, { trackSuggestion } from '../hooks/useSuggestionShown.js';
 
 export default function ProductPage() {
   const { id } = useParams();
@@ -22,9 +23,11 @@ export default function ProductPage() {
     [product?.id, villager.id]
   );
 
+  useSuggestionShown('similar', (similar.data ?? []).map(({ product: p }) => p));
+
   useEffect(() => {
-    if (product) track('product_view', { villagerId: villager.id, productId: product.id });
-  }, [product, villager.id]);
+    if (product) track('product_viewed', { product_id: product.id });
+  }, [product]);
 
   if (status === 'loading') return <p role="status">Chargement…</p>;
   if (status === 'error' || !product) {
@@ -60,7 +63,7 @@ export default function ProductPage() {
             </p>
           )}
           {qty > 0 ? (
-            <QuantityControl product={product} qty={qty} onChange={(q) => setQty(product, q)} />
+            <QuantityControl product={product} qty={qty} onChange={(q) => setQty(product, q, 'product_page')} />
           ) : (
             <button
               type="button"
@@ -77,9 +80,14 @@ export default function ProductPage() {
         <section className="product__similar" aria-labelledby="similar-title">
           <h2 id="similar-title">Vous pourriez aussi aimer…</h2>
           <ul className="reco__list">
-            {similar.data.map(({ product: p, reason }) => (
+            {similar.data.map(({ product: p, reason }, position) => (
               <li key={p.id}>
-                <ProductCard product={p} reason={reason} origin="reco:similar" />
+                <ProductCard
+                  product={p}
+                  reason={reason}
+                  origin="reco:similar"
+                  onOpen={() => trackSuggestion('suggestion_clicked', 'similar', p, position)}
+                />
               </li>
             ))}
           </ul>

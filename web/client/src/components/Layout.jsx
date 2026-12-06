@@ -2,6 +2,7 @@ import { NavLink, Outlet, Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext.jsx';
 import { useSession } from '../context/SessionContext.jsx';
 import UndoToast from './UndoToast.jsx';
+import ConsentBanner from './ConsentBanner.jsx';
 
 function CartBadge({ count }) {
   return (
@@ -47,6 +48,7 @@ export default function Layout() {
       </header>
 
       <main id="main" tabIndex={-1}>
+        {!isNook && <ConsentBanner />}
         <Outlet />
       </main>
 

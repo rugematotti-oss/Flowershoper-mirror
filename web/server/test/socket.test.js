@@ -2,7 +2,8 @@
 
 import http from 'node:http';
 import { io as connect } from 'socket.io-client';
-import { attachSocket } from '../src/realtime/socket.js';
+import { attachSocket, emit } from '../src/realtime/socket.js';
+import { signSession } from '../src/routes/session.js';
 
 describe('Socket.IO', () => {
   let server;
@@ -28,5 +29,28 @@ describe('Socket.IO', () => {
     const message = await new Promise((resolve) => client.on('server:hello', resolve));
     expect(message.connectedAt).toBeTypeOf('string');
     client.close();
+  });
+
+  // Seule une session Nook signée rejoint la salle du back-office
+  it('réserve backoffice:events aux sessions Nook', async () => {
+    const open = (cookie) =>
+      new Promise((resolve) => {
+        const client = connect(url, { transports: ['websocket'], extraHeaders: cookie ? { cookie } : {} });
+        client.on('server:hello', () => resolve(client));
+      });
+    const nook = await open(`fs.session=${encodeURIComponent(signSession('NOOK'))}`);
+    const intrus = await open('fs.role=nook');
+    const received = { nook: 0, intrus: 0 };
+    nook.on('backoffice:events', () => received.nook++);
+    intrus.on('backoffice:events', () => received.intrus++);
+    nook.emit('join:backoffice');
+    intrus.emit('join:backoffice');
+    await new Promise((r) => setTimeout(r, 100));
+
+    emit.backofficeEvents({ accepted: 1, rejected: 0, failed: 0 });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(received).toEqual({ nook: 1, intrus: 0 });
+    nook.close();
+    intrus.close();
   });
 });

@@ -1,4 +1,5 @@
 import { Server } from 'socket.io';
+import { sessionFromCookieHeader } from '../routes/session.js';
 
 let _io = null;
 
@@ -7,10 +8,16 @@ export function attachSocket(httpServer, { clientOrigin } = {}) {
 
   _io.on('connection', (socket) => {
     socket.emit('server:hello', { connectedAt: new Date().toISOString() });
+    // Les salles sont attribuées d'après le cookie de session signé, pas d'après ce que le client annonce
+    const session = sessionFromCookieHeader(socket.handshake.headers.cookie);
     socket.on('join:villager', (villagerId) => {
-      if (typeof villagerId === 'string' && villagerId.length < 20) socket.join(`villager:${villagerId}`);
+      if (session.role === 'villager' && session.villagerId && villagerId === session.villagerId) {
+        socket.join(`villager:${villagerId}`);
+      }
     });
-    socket.on('join:backoffice', () => socket.join('backoffice'));
+    socket.on('join:backoffice', () => {
+      if (session.role === 'nook') socket.join('backoffice');
+    });
   });
 
   return _io;
