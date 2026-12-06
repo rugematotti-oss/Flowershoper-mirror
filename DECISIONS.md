@@ -55,7 +55,7 @@ Chaque fonction de recommandation appelle `filter_safe()` **en dernier** (ou `sa
 
 ### Contract change
 
-Aucun changement de format. La règle est à reporter dans la section 6 de CONTRACT.md à la prochaine version du contrat.
+Aucun changement de format. Règle écrite dans la section 6 de CONTRACT.md, version 0.2 (06/12/2026).
 
 ---
 
