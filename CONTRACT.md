@@ -5,8 +5,8 @@ La version « machine » du contrat est dans [`contract/`](contract/) : toute mo
 
 ## 1. Version
 
-- **Version actuelle :** 0.1 (brouillon, à valider par les deux équipes)
-- **Date :** 24/11/2026
+- **Version actuelle :** 0.2 (brouillon, à valider par les deux équipes)
+- **Date :** 06/12/2026
 - **Fichiers associés :** [`contract/openapi.yaml`](contract/openapi.yaml), [`contract/events.schema.json`](contract/events.schema.json), [`contract/ws-messages.schema.json`](contract/ws-messages.schema.json)
 
 ## 2. Changelog
@@ -14,6 +14,7 @@ La version « machine » du contrat est dans [`contract/`](contract/) : toute mo
 | Version | Date | Changement | Entrée DECISIONS.md |
 |---|---|---|---|
 | 0.1 | 24/11/2026 | Première version : identifiants, routes de l'API, enveloppe des événements, messages temps réel, mocks | « 24/11/2026 — Organisation du dépôt et stack technique » |
+| 0.2 | 06/12/2026 | Section 6 : règle commune pour un champ allergènes vide, selon la catégorie (aucun changement de format, fichiers de `contract/` inchangés) | « 04/12/2026 — Règle commune pour les champs allergènes vides, selon la catégorie » |
 
 ## 3. User profiles
 
@@ -127,8 +128,14 @@ Format : `{ "error": { "code": "...", "message": "..." } }`.
 - **Préférences déclarées :** `PUT /villagers/{villager_id}/preferences` avec `{ diets[], allergens[], favorite_categories[] }`. Valeurs présentes dans les données : régimes `vegan`, `vegetarian`, `gluten_free` ; allergènes `gluten`, `milk`, `eggs`, `nuts`, `peanuts`, `soy`, `fish`, `crustaceans`, `molluscs`, `sesame`, `celery`, `mustard`, `sulphites`. Seul ce que le villageois déclare est envoyé, jamais ce que le site pourrait deviner.
 - **Stock en direct :** `POST /stock` avec `{ product_id, stock }` ; `stock = 0` signale une rupture à l'IA.
 - **Effacement :** `DELETE /villagers/{villager_id}` efface le villageois et ses événements côté IA (appelé depuis la page « Mes données »).
+- **Champ allergènes vide dans le catalogue** (règle d'équipe du 04/12, appliquée par `ai/flowshopper_ai/safety.py`) :
+  - Food, Beverages, Baby : vide = inconnu = **exclu** pour un villageois qui a déclaré une allergie ;
+  - Household, Personal Care, Pet : vide = ne s'applique pas = **autorisé** ;
+  - dans toutes les catégories, un produit qui contient un allergène déclaré est toujours exclu ; une catégorie inconnue est traitée comme comestible.
 
-À compléter : traitement d'un champ allergène vide dans le catalogue (non sûr par défaut), envoi des commandes payées à l'IA.
+  Toutes les routes de recommandation appliquent `filter_safe()` en dernier. Le site peut afficher « allergènes non renseignés » sur la fiche d'un produit comestible au champ vide.
+
+À compléter : envoi des commandes payées à l'IA.
 
 ## 7. Real-time messages
 
